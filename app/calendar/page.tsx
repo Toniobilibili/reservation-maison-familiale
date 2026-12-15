@@ -349,7 +349,7 @@ export default function CalendarPage() {
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-700">
                   <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">
-                    <span aria-hidden="true" className="h-0.5 w-2 rounded-full bg-emerald-600" />
+                    <span aria-hidden="true" className="h-1 w-2 rounded-full bg-emerald-600" />
                     Vacances scolaires - zone C
                   </span>
                   <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">
@@ -414,7 +414,7 @@ export default function CalendarPage() {
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-xs font-semibold sm:text-sm">{day.getDate()}</span>
                         <div className="flex shrink-0 items-center gap-1">
-                          {schoolVacationLabel ? <span role="img" aria-label={schoolVacationLabel} title={schoolVacationLabel} className="h-0.5 w-2 rounded-full bg-emerald-600" /> : null}
+                          {schoolVacationLabel ? <span role="img" aria-label={schoolVacationLabel} title={schoolVacationLabel} className="h-1 w-2 rounded-full bg-emerald-600" /> : null}
                           {holiday ? <span role="img" aria-label={`${holiday.name}, ${formatDate(key)}`} title={holiday.name} className="h-2 w-2 rounded-full bg-emerald-600" /> : null}
                         </div>
                       </div>
