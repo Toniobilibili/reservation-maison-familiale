@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { ProtectedPage } from '@/components/ProtectedPage';
+import { useAuth } from '@/components/AuthContext';
 import { supabase } from '@/lib/supabaseClient';
 import type { Reservation } from '@/lib/types';
 import { families, formatDate, getFamilyStyle, getFamilyVisualStyle } from '@/lib/families';
+import { ReservationCard } from '@/components/ReservationCard';
 import { defaultFamilyPeriods, getPeriodForDate, isPeriodEnd, isPeriodStart, mergeFamilyPeriodsWithDefaults } from '@/lib/planning';
 import { getFrenchPublicHolidays, getFrenchPublicHolidaysForMonth } from '@/lib/publicHolidays';
 import type { FamilyPeriod } from '@/lib/types';
@@ -93,8 +95,16 @@ function schoolVacationsForYear(year: number) {
 }
 
 export default function CalendarPage() {
+  const { user } = useAuth();
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editingReservationId, setEditingReservationId] = useState<string | null>(null);
+  const [editReservationForm, setEditReservationForm] = useState({ start_date: '', end_date: '', guests: 2, comment: '' });
+  const [savingReservation, setSavingReservation] = useState(false);
+  const [deletingReservationId, setDeletingReservationId] = useState<string | null>(null);
+  const [reservationError, setReservationError] = useState<string | null>(null);
+  const [reservationSuccess, setReservationSuccess] = useState<string | null>(null);
+  const [reservationLoadError, setReservationLoadError] = useState<string | null>(null);
   const [monthIndex, setMonthIndex] = useState(new Date().getMonth());
   const [year, setYear] = useState(new Date().getFullYear());
   const [familyPeriods, setFamilyPeriods] = useState<FamilyPeriod[]>(defaultFamilyPeriods);
@@ -123,6 +133,9 @@ export default function CalendarPage() {
       }
       if (error) {
         console.error(error.message);
+        setReservationLoadError(error.message);
+      } else {
+        setReservationLoadError(null);
       }
 
       try {
@@ -203,6 +216,96 @@ export default function CalendarPage() {
   const monthPeriods = familyPeriods
     .filter((period) => period.start_date <= monthEndKey && period.end_date >= monthStartKey)
     .sort((first, second) => first.start_date.localeCompare(second.start_date));
+  const monthReservations = reservations
+    .filter((reservation) => reservation.status !== 'rejected' && reservation.start_date <= monthEndKey && reservation.end_date >= monthStartKey)
+    .sort((first, second) => first.start_date.localeCompare(second.start_date));
+
+  function startEditingReservation(reservation: Reservation) {
+    setEditingReservationId(reservation.id);
+    setEditReservationForm({
+      start_date: reservation.start_date,
+      end_date: reservation.end_date,
+      guests: reservation.guests,
+      comment: reservation.comment ?? '',
+    });
+    setReservationError(null);
+    setReservationSuccess(null);
+  }
+
+  async function saveReservation(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingReservationId || !user) return;
+
+    setReservationError(null);
+    setReservationSuccess(null);
+    if (editReservationForm.end_date <= editReservationForm.start_date) {
+      setReservationError("La date de départ doit être après la date d'arrivée.");
+      return;
+    }
+
+    setSavingReservation(true);
+    const { data: conflicts, error: conflictError } = await supabase
+      .from('reservations')
+      .select('id')
+      .neq('id', editingReservationId)
+      .neq('status', 'rejected')
+      .lte('start_date', editReservationForm.end_date)
+      .gte('end_date', editReservationForm.start_date);
+
+    if (conflictError) {
+      setReservationError(conflictError.message);
+    } else if (conflicts?.length) {
+      setReservationError('Cette période chevauche une réservation existante. Choisissez d’autres dates.');
+    } else {
+      const { data, error } = await supabase
+        .from('reservations')
+        .update({
+          start_date: editReservationForm.start_date,
+          end_date: editReservationForm.end_date,
+          guests: editReservationForm.guests,
+          comment: editReservationForm.comment,
+        })
+        .eq('id', editingReservationId)
+        .eq('user_id', user.id)
+        .select('id, start_date, end_date, status, guests, comment, user_id, created_at, updated_at')
+        .single();
+
+      if (error) {
+        setReservationError(error.message);
+      } else if (data) {
+        setReservations((current) => current.map((reservation) => reservation.id === editingReservationId ? { ...reservation, ...data } : reservation));
+        setEditingReservationId(null);
+        setReservationSuccess('Réservation modifiée.');
+      }
+    }
+    setSavingReservation(false);
+  }
+
+  async function deleteReservation(reservation: Reservation) {
+    if (!user || reservation.user_id !== user.id || !window.confirm('Supprimer cette réservation ?')) return;
+
+    setDeletingReservationId(reservation.id);
+    setReservationError(null);
+    setReservationSuccess(null);
+    const { data, error } = await supabase
+      .from('reservations')
+      .delete()
+      .eq('id', reservation.id)
+      .eq('user_id', user.id)
+      .select('id');
+
+    if (error) {
+      setReservationError(error.code === '42501' ? 'La base de données bloque la suppression de cette réservation.' : error.message);
+    } else if (!data?.length) {
+      setReservationError('Vous ne pouvez supprimer que vos propres réservations.');
+    } else {
+      setReservations((current) => current.filter((item) => item.id !== reservation.id));
+      if (editingReservationId === reservation.id) setEditingReservationId(null);
+      setReservationSuccess('Réservation supprimée.');
+    }
+    setDeletingReservationId(null);
+  }
+
   return (
     <ProtectedPage>
       <AppShell title="Calendrier">
@@ -354,6 +457,63 @@ export default function CalendarPage() {
                 </ul>
               ) : (
                 <p className="mt-2 text-sm text-emerald-700">Aucun jour férié ce mois-ci.</p>
+              )}
+            </div>
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+              <h4 className="text-sm font-semibold text-slate-900">Réservations faites sur le site · {monthLabel}</h4>
+              <p className="mt-1 text-xs leading-5 text-slate-600">Les réservations des membres sont distinctes des périodes intégrées et des jours fériés. Vous pouvez modifier ou supprimer les vôtres.</p>
+              {reservationError ? <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{reservationError}</p> : null}
+              {reservationSuccess ? <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{reservationSuccess}</p> : null}
+              {loading ? (
+                <p className="mt-3 text-sm text-slate-600">Chargement des réservations…</p>
+              ) : reservationLoadError ? (
+                <p role="alert" className="mt-3 text-sm text-rose-700">Impossible de charger les réservations : {reservationLoadError}</p>
+              ) : monthReservations.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-600">Aucune réservation ce mois-ci.</p>
+              ) : (
+                <ul aria-label={`Réservations du site en ${monthLabel}`} className="mt-3 space-y-3">
+                  {monthReservations.map((reservation) => {
+                    const canManage = reservation.user_id === user?.id;
+                    const actions = canManage
+                      ? editingReservationId === reservation.id
+                        ? (
+                          <form onSubmit={saveReservation} className="grid w-full gap-3 sm:grid-cols-2">
+                            <label className="text-xs font-semibold text-slate-600">
+                              Arrivée
+                              <input type="date" value={editReservationForm.start_date} onChange={(event) => setEditReservationForm({ ...editReservationForm, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900" required />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600">
+                              Départ
+                              <input type="date" value={editReservationForm.end_date} onChange={(event) => setEditReservationForm({ ...editReservationForm, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900" required />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600">
+                              Nombre de personnes
+                              <input type="number" min={1} max={99} value={editReservationForm.guests} onChange={(event) => setEditReservationForm({ ...editReservationForm, guests: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900" required />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600">
+                              Commentaire
+                              <input value={editReservationForm.comment} onChange={(event) => setEditReservationForm({ ...editReservationForm, comment: event.target.value })} placeholder="Commentaire (facultatif)" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900" />
+                            </label>
+                            <div className="flex flex-wrap gap-2 sm:col-span-2">
+                              <button type="submit" disabled={savingReservation} className="rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">{savingReservation ? 'Enregistrement…' : 'Enregistrer'}</button>
+                              <button type="button" onClick={() => setEditingReservationId(null)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Annuler</button>
+                            </div>
+                          </form>
+                        ) : (
+                          <>
+                            <button type="button" onClick={() => startEditingReservation(reservation)} className="rounded-xl border border-brand-200 px-3 py-2 text-sm font-semibold text-brand-700">Modifier</button>
+                            <button type="button" onClick={() => deleteReservation(reservation)} disabled={deletingReservationId === reservation.id} className="rounded-xl border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 disabled:opacity-60">{deletingReservationId === reservation.id ? 'Suppression…' : 'Supprimer'}</button>
+                          </>
+                        )
+                      : <p className="text-xs text-slate-500">Réservation d’un autre membre</p>;
+
+                    return (
+                      <li key={`site-reservation-${reservation.id}`}>
+                        <ReservationCard reservation={reservation} actions={actions} />
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
             </div>
           </section>
