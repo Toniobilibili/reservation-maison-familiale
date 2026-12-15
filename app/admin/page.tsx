@@ -10,8 +10,9 @@ import { supabase } from '@/lib/supabaseClient';
 import type { Reservation } from '@/lib/types';
 import type { FamilyPeriod, PlanningImport } from '@/lib/types';
 import { ReservationCard } from '@/components/ReservationCard';
-import { defaultFamilyPeriods, getPlanningYears, mergeFamilyPeriodsWithDefaults } from '@/lib/planning';
+import { getPlanningYears } from '@/lib/planning';
 import { planningNameFamilies } from '@/lib/families';
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 
 type OcrPeriod = Omit<FamilyPeriod, 'id' | 'created_at' | 'updated_at'> & { id: string };
 
@@ -150,7 +151,7 @@ export default function AdminPage() {
   const [userCreateError, setUserCreateError] = useState<string | null>(null);
   const [userCreateSuccess, setUserCreateSuccess] = useState<string | null>(null);
   const [reservationError, setReservationError] = useState<string | null>(null);
-  const [periods, setPeriods] = useState<FamilyPeriod[]>(defaultFamilyPeriods);
+  const [periods, setPeriods] = useState<FamilyPeriod[]>([]);
   const [periodForm, setPeriodForm] = useState({ id: '', year: '2026', family: 'PUGNET', label: '', start_date: '', end_date: '' });
   const [periodMessage, setPeriodMessage] = useState<string | null>(null);
   const [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
@@ -189,13 +190,10 @@ export default function AdminPage() {
         console.error(error.message);
       }
       try {
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-        const accessToken = sessionData.session?.access_token;
-        if (sessionError || !accessToken) throw new Error('Reconnectez-vous pour charger les périodes du planning.');
-        const response = await fetch('/api/family-periods', { headers: { Authorization: `Bearer ${accessToken}` } });
+        const response = await authenticatedFetch('/api/family-periods');
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error ?? 'Le planning enregistré n’a pas pu être chargé.');
-        setPeriods(mergeFamilyPeriodsWithDefaults((result.periods ?? []) as FamilyPeriod[]));
+        setPeriods((result.periods ?? []) as FamilyPeriod[]);
       } catch (error) {
         setPeriodMessage(error instanceof Error ? error.message : 'Le planning enregistré n’a pas pu être chargé.');
       }
@@ -211,22 +209,18 @@ export default function AdminPage() {
     setPeriodMessage(null);
     const payload = { year: Number(periodForm.year), family: periodForm.family, label: periodForm.label, start_date: periodForm.start_date, end_date: periodForm.end_date };
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) throw new Error('Session administrateur expirée. Reconnectez-vous puis réessayez.');
-      const isSavedPeriod = periodForm.id && !defaultFamilyPeriods.some((period) => period.id === periodForm.id);
-      const response = await fetch('/api/admin/family-periods', {
+      const response = await authenticatedFetch('/api/admin/family-periods', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ action: 'save', ...(isSavedPeriod ? { id: periodForm.id } : {}), ...payload }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save', ...(periodForm.id ? { id: periodForm.id } : {}), ...payload }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? 'Impossible d’enregistrer la période.');
       const saved = result.period as FamilyPeriod;
-      setPeriods((current) => mergeFamilyPeriodsWithDefaults([
+      setPeriods((current) => [
         ...current.filter((period) => period.id !== periodForm.id),
         saved,
-      ]));
+      ]);
       setPeriodForm({ id: '', year: periodForm.year, family: periodForm.family, label: '', start_date: '', end_date: '' });
       setPeriodMessage('Période enregistrée.');
     } catch (error) {
@@ -236,17 +230,10 @@ export default function AdminPage() {
 
   async function deletePeriod(id: string) {
     if (!window.confirm('Supprimer cette période ?')) return;
-    if (defaultFamilyPeriods.some((period) => period.id === id)) {
-      setPeriods((current) => current.filter((period) => period.id !== id));
-      return;
-    }
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) throw new Error('Session administrateur expirée. Reconnectez-vous puis réessayez.');
-      const response = await fetch('/api/admin/family-periods', {
+      const response = await authenticatedFetch('/api/admin/family-periods', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'delete', id }),
       });
       const result = await response.json().catch(() => ({}));
@@ -267,22 +254,18 @@ export default function AdminPage() {
     if (!editingPeriodId || !editingPeriodDraft) return;
     setPeriodEditError(null);
     try {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) throw new Error('Session administrateur expirée. Reconnectez-vous puis réessayez.');
-      const isDefaultPeriod = defaultFamilyPeriods.some((period) => period.id === editingPeriodId);
-      const response = await fetch('/api/admin/family-periods', {
+      const response = await authenticatedFetch('/api/admin/family-periods', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ action: 'save', ...(!isDefaultPeriod ? { id: editingPeriodId } : {}), ...editingPeriodDraft }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save', id: editingPeriodId, ...editingPeriodDraft }),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? 'Impossible d’enregistrer les modifications.');
       const saved = result.period as FamilyPeriod;
-      setPeriods((current) => mergeFamilyPeriodsWithDefaults([
+      setPeriods((current) => [
         ...current.filter((period) => period.id !== editingPeriodId),
         saved,
-      ]));
+      ]);
       setEditingPeriodId(null);
       setEditingPeriodDraft(null);
       setPeriodMessage('Modifications enregistrées.');
@@ -388,24 +371,21 @@ export default function AdminPage() {
 
     setPlanningSaveLoading(true);
     try {
-      const extractedPeriods = (ocrPeriods.length > 0 ? ocrPeriods : periods
-        .filter((period) => period.year === Number(planningYear) && !period.id.startsWith(String(planningYear))))
-        .map(({ id, ...period }) => period);
+      const extractedPeriods = ocrPeriods.map(({ id, ...period }) => period);
+      if (extractedPeriods.length === 0) {
+        setPlanningSaveError('Aucune période n’a été détectée. Vérifiez le PDF et lancez à nouveau sa lecture avant de l’enregistrer.');
+        return;
+      }
       const invalidPeriod = extractedPeriods.find((period) => !period.family || !period.start_date || !period.end_date || period.end_date < period.start_date);
       if (invalidPeriod) {
         setPlanningSaveError(`Vérifiez la famille et les dates de « ${invalidPeriod.label} » avant l’enregistrement.`);
         return;
       }
 
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (sessionError || !accessToken) throw new Error('Session administrateur expirée. Reconnectez-vous puis réessayez.');
-
-      const response = await fetch('/api/admin/planning-import', {
+      const response = await authenticatedFetch('/api/admin/planning-import', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           year: Number(planningYear),
@@ -422,7 +402,7 @@ export default function AdminPage() {
 
       if (result.planningImport) setPlanningImports((current) => [result.planningImport as PlanningImport, ...current]);
       if (Array.isArray(result.periods) && result.periods.length > 0) {
-        setPeriods((current) => [...current.filter((period) => period.year !== Number(planningYear)), ...(result.periods as FamilyPeriod[])]);
+        setPeriods((current) => [...current.filter((period) => period.year !== Number(planningYear) || period.source !== 'pdf'), ...(result.periods as FamilyPeriod[]).map((period: FamilyPeriod) => ({ ...period, source: 'pdf' as const }))]);
       }
       setPlanningSaveMessage(extractedPeriods.length > 0
         ? `Planning enregistré : ${result.periods.length} période${result.periods.length > 1 ? 's' : ''} synchronisée${result.periods.length > 1 ? 's' : ''}.`
@@ -477,28 +457,29 @@ export default function AdminPage() {
     setUserCreateSuccess(null);
     setUserCreateLoading(true);
 
-    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
-
-    if (sessionError || !token || !user) {
+    if (!user) {
       setUserCreateError('Session admin introuvable. Reconnectez-vous.');
       setUserCreateLoading(false);
       return;
     }
 
-    const response = await fetch('/api/admin/users', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        email: newUserEmail,
-        password: newUserPassword,
-        fullName: newUserFullName,
-        role: newUserRole,
-      }),
-    });
+    let response: Response;
+    try {
+      response = await authenticatedFetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: newUserEmail,
+          password: newUserPassword,
+          fullName: newUserFullName,
+          role: newUserRole,
+        }),
+      });
+    } catch (error) {
+      setUserCreateError(error instanceof Error ? error.message : 'Impossible de joindre le serveur.');
+      setUserCreateLoading(false);
+      return;
+    }
 
     const result = await response.json();
 
@@ -516,7 +497,8 @@ export default function AdminPage() {
     setUserCreateLoading(false);
   }
 
-  const periodYears = getPlanningYears().sort((first, second) => second - first);
+  const periodYears = [...new Set([...getPlanningYears(), ...periods.map((period) => period.year)])]
+    .sort((first, second) => second - first);
   const reservationYears = [...new Set(reservations.map((reservation) => Number(reservation.start_date.slice(0, 4))))]
     .filter(Number.isFinite)
     .sort((first, second) => second - first);
@@ -637,7 +619,7 @@ export default function AdminPage() {
                         </form>
                       ) : (
                         <div key={period.id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
-                          <p className="text-sm text-slate-700"><strong>{period.family}</strong> · {period.label} · {period.start_date} → {period.end_date}</p>
+                          <p className="text-sm text-slate-700"><strong>{period.family}</strong> · <span className="font-semibold">{period.source === 'pdf' ? 'Planning PDF' : 'Saisie manuelle'}</span> · {period.label} · {period.start_date} → {period.end_date}</p>
                           <div className="flex gap-2">
                             <button type="button" onClick={() => startEditingPeriod(period)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">Modifier</button>
                             <button type="button" onClick={() => deletePeriod(period.id)} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Supprimer</button>

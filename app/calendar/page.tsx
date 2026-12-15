@@ -8,8 +8,9 @@ import { supabase } from '@/lib/supabaseClient';
 import type { Reservation } from '@/lib/types';
 import { families, formatDate, getFamilyStyle, getFamilyVisualStyle } from '@/lib/families';
 import { ReservationCard } from '@/components/ReservationCard';
-import { defaultFamilyPeriods, getPeriodForDate, isPeriodEnd, isPeriodStart, mergeFamilyPeriodsWithDefaults } from '@/lib/planning';
-import { getFrenchPublicHolidays, getFrenchPublicHolidaysForMonth } from '@/lib/publicHolidays';
+import { getPeriodForDate, isPeriodEnd, isPeriodStart } from '@/lib/planning';
+import { getFrenchPublicHolidays } from '@/lib/publicHolidays';
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import type { FamilyPeriod } from '@/lib/types';
 
 const weekdayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
@@ -112,7 +113,7 @@ export default function CalendarPage() {
   const [reservationLoadError, setReservationLoadError] = useState<string | null>(null);
   const [monthIndex, setMonthIndex] = useState(new Date().getMonth());
   const [year, setYear] = useState(new Date().getFullYear());
-  const [familyPeriods, setFamilyPeriods] = useState<FamilyPeriod[]>(defaultFamilyPeriods);
+  const [familyPeriods, setFamilyPeriods] = useState<FamilyPeriod[]>([]);
   const [familyPeriodsError, setFamilyPeriodsError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -144,17 +145,12 @@ export default function CalendarPage() {
       }
 
       try {
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-        const accessToken = sessionData.session?.access_token;
-        if (sessionError || !accessToken) throw new Error('Reconnectez-vous pour charger les périodes du planning.');
-
-        const response = await fetch('/api/family-periods', {
+        const response = await authenticatedFetch('/api/family-periods', {
           cache: 'no-store',
-          headers: { Authorization: `Bearer ${accessToken}` },
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error ?? 'Le planning enregistré n’a pas pu être chargé.');
-        setFamilyPeriods(mergeFamilyPeriodsWithDefaults((result.periods ?? []) as FamilyPeriod[]));
+        setFamilyPeriods((result.periods ?? []) as FamilyPeriod[]);
         setFamilyPeriodsError(null);
       } catch (error) {
         setFamilyPeriodsError(error instanceof Error ? error.message : 'Le planning enregistré n’a pas pu être chargé.');
@@ -220,8 +216,11 @@ export default function CalendarPage() {
   });
   const monthStartKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}-01`;
   const monthEndKey = getDateKey(new Date(year, monthIndex + 1, 0));
-  const monthPeriods = familyPeriods
-    .filter((period) => period.start_date <= monthEndKey && period.end_date >= monthStartKey)
+  const monthPdfPeriods = familyPeriods
+    .filter((period) => period.source === 'pdf' && period.start_date <= monthEndKey && period.end_date >= monthStartKey)
+    .sort((first, second) => first.start_date.localeCompare(second.start_date));
+  const monthManualPeriods = familyPeriods
+    .filter((period) => period.source !== 'pdf' && period.start_date <= monthEndKey && period.end_date >= monthStartKey)
     .sort((first, second) => first.start_date.localeCompare(second.start_date));
   const monthReservations = reservations
     .filter((reservation) => reservation.status !== 'rejected' && reservation.start_date <= monthEndKey && reservation.end_date >= monthStartKey)
@@ -436,12 +435,13 @@ export default function CalendarPage() {
 
           <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <h3 className="text-base font-semibold text-slate-900">Périodes du planning · {monthLabel}</h3>
-            <p className="mt-1 text-xs leading-5 text-slate-600">Périodes intégrées depuis le planning PDF de Laurent.</p>
-            {monthPeriods.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">Aucune période prévue ce mois-ci. Utilisez les flèches pour parcourir les autres mois.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">Les périodes PDF et les saisies manuelles sont séparées ; chaque période garde la couleur de sa famille.</p>
+            <h4 className="mt-4 text-sm font-semibold text-slate-900">Intégrations PDF de Laurent</h4>
+            {monthPdfPeriods.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-600">Aucune période intégrée par PDF pour ce mois.</p>
             ) : (
               <ul className="mt-3 space-y-2">
-                {monthPeriods.map((period) => {
+                {monthPdfPeriods.map((period) => {
                   const style = getFamilyStyle(period.family);
                   return (
                     <li key={`month-period-${period.id}`} className="flex flex-col gap-1 rounded-2xl border px-3 py-2 sm:flex-row sm:items-center sm:justify-between" style={{ backgroundColor: style.background, borderColor: style.border, color: style.text }}>
@@ -452,6 +452,24 @@ export default function CalendarPage() {
                 })}
               </ul>
             )}
+            <div className="mt-4 border-t border-slate-200 pt-4">
+              <h4 className="text-sm font-semibold text-slate-900">Périodes saisies manuellement · {monthLabel}</h4>
+              {monthManualPeriods.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-600">Aucune période saisie manuellement ce mois-ci.</p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {monthManualPeriods.map((period) => {
+                    const style = getFamilyStyle(period.family);
+                    return (
+                      <li key={`manual-month-period-${period.id}`} className="flex flex-col gap-1 rounded-2xl border px-3 py-2 sm:flex-row sm:items-center sm:justify-between" style={{ backgroundColor: style.background, borderColor: style.border, color: style.text }}>
+                        <span className="text-sm font-semibold">{period.family} · {period.label}</span>
+                        <span className="text-sm">{formatDate(period.start_date)} → {formatDate(period.end_date)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
             <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
               <h4 className="text-sm font-semibold text-slate-900">Réservations saisies personnellement · {monthLabel}</h4>
               <p className="mt-1 text-xs leading-5 text-slate-600">Réservations ajoutées directement par les membres sur le site. Vous pouvez modifier ou supprimer les vôtres.</p>

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getImportedFamilyPeriodIds } from '@/lib/familyPeriodSources';
+import type { FamilyPeriod, PlanningImport } from '@/lib/types';
 
 type PeriodInput = {
   year: number;
@@ -86,13 +88,20 @@ export async function POST(request: NextRequest) {
 
   if (extractedPeriods.length === 0) return NextResponse.json({ planningImport, periods: [] });
 
-  const { data: previousPeriods, error: readError } = await adminClient
-    .from('family_periods')
-    .select('id')
-    .eq('year', year);
-  if (readError) {
+  const [{ data: previousPeriods, error: periodReadError }, { data: previousImports, error: importReadError }] = await Promise.all([
+    adminClient
+      .from('family_periods')
+      .select('id, year, family, label, start_date, end_date, created_at, updated_at')
+      .eq('year', year),
+    adminClient
+      .from('planning_imports')
+      .select('id, year, file_name, image_url, status, extracted_periods, created_by, created_at')
+      .eq('year', year)
+      .eq('status', 'validated'),
+  ]);
+  if (periodReadError || importReadError) {
     await adminClient.from('planning_imports').delete().eq('id', planningImport.id);
-    return jsonError(`Impossible de vérifier le planning existant : ${readError.message}`, 500);
+    return jsonError(`Impossible de vérifier le planning existant : ${periodReadError?.message ?? importReadError?.message}`, 500);
   }
 
   const { data: newPeriods, error: insertPeriodsError } = await adminClient
@@ -104,9 +113,12 @@ export async function POST(request: NextRequest) {
     return jsonError(`Impossible d’insérer les périodes : ${insertPeriodsError?.message ?? 'aucune période retournée.'}`, 500);
   }
 
-  const previousIds = (previousPeriods ?? []).map((period) => period.id);
-  if (previousIds.length > 0) {
-    const { error: deleteOldError } = await adminClient.from('family_periods').delete().in('id', previousIds);
+  const previousPdfIds = getImportedFamilyPeriodIds(
+    (previousPeriods ?? []) as FamilyPeriod[],
+    (previousImports ?? []) as PlanningImport[]
+  );
+  if (previousPdfIds.length > 0) {
+    const { error: deleteOldError } = await adminClient.from('family_periods').delete().in('id', previousPdfIds);
     if (deleteOldError) {
       await adminClient.from('family_periods').delete().in('id', newPeriods.map((period) => period.id));
       await adminClient.from('planning_imports').delete().eq('id', planningImport.id);

@@ -34,6 +34,7 @@ export type FamilyPeriod = {
   end_date: string;
   created_at: string;
   updated_at: string;
+  source?: 'pdf' | 'manual';
 };
 
 export type PlanningImport = {
