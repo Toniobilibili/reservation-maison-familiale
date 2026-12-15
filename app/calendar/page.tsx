@@ -437,7 +437,7 @@ export default function CalendarPage() {
                   const style = getFamilyStyle(reservation.user_family);
                   const position = getBarPosition(reservation.start_date, reservation.end_date, week);
                   const person = reservation.user_first_name ?? reservation.user_full_name ?? 'Famille';
-                  return <div key={`reservation-bar-${weekIndex}-${reservation.id}`} className="pointer-events-none absolute z-10 overflow-hidden rounded-lg border-2 px-1 py-0.5 text-[9px] font-bold leading-3 shadow-sm sm:px-1.5 sm:text-[11px] sm:leading-4" style={{ ...position, top: `calc(3.75rem + ${reservationIndex} * 1.25rem)`, backgroundColor: style.background, borderColor: style.border, color: style.text }} title={`${person} · ${formatDate(reservation.start_date)} → ${formatDate(reservation.end_date)}`}><span className="block truncate">{person}</span></div>;
+                  return <div key={`reservation-bar-${weekIndex}-${reservation.id}`} className="pointer-events-none absolute z-10 overflow-hidden rounded-lg border-2 px-1 py-0.5 text-[9px] font-bold leading-3 shadow-sm sm:px-1.5 sm:text-[11px] sm:leading-4" style={{ ...position, top: `calc(3.75rem + ${reservationIndex} * 1.25rem)`, backgroundColor: style.background, borderColor: style.border, color: style.text }} title={`Réservation personnelle sur le site · ${person} · ${formatDate(reservation.start_date)} → ${formatDate(reservation.end_date)}`} aria-label={`Réservation personnelle sur le site par ${person}, du ${formatDate(reservation.start_date)} au ${formatDate(reservation.end_date)}`}><span className="block truncate">Réservation · {person}</span></div>;
                 })}
                 </div>;
               })}
