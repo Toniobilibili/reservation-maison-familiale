@@ -349,7 +349,7 @@ export default function CalendarPage() {
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-700">
                   <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">
-                    <span aria-hidden="true" className="h-1 w-5 rounded-full bg-emerald-600" />
+                    <span aria-hidden="true" className="h-0.5 w-2 rounded-full bg-emerald-600" />
                     Vacances scolaires - zone C
                   </span>
                   <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">
@@ -403,7 +403,7 @@ export default function CalendarPage() {
                   return (
                     <div
                       key={`${weekIndex}-${key}`}
-                      className={`relative min-h-[81px] border p-1 text-left transition sm:min-h-[102px] sm:p-1.5 ${
+                      className={`min-h-[81px] border p-1 text-left transition sm:min-h-[102px] sm:p-1.5 ${
                         familyPeriod
                           ? `${periodStyle.cell} ${periodStart ? 'rounded-l-2xl border-l-4' : 'border-l-0'} ${periodEnd ? 'rounded-r-2xl border-r-4' : 'border-r-0'}`
                           : holiday || schoolVacationLabel
@@ -411,9 +411,12 @@ export default function CalendarPage() {
                           : 'rounded-xl border border-slate-200 bg-white text-slate-700'
                       } ${isCurrentMonth ? '' : 'opacity-40'}`}
                     >
-                      <div className="flex items-start justify-between gap-1">
+                      <div className="flex items-center justify-between gap-1">
                         <span className="text-xs font-semibold sm:text-sm">{day.getDate()}</span>
-                        {holiday ? <span role="img" aria-label={`${holiday.name}, ${formatDate(key)}`} title={holiday.name} className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-emerald-600" /> : null}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {schoolVacationLabel ? <span role="img" aria-label={schoolVacationLabel} title={schoolVacationLabel} className="h-0.5 w-2 rounded-full bg-emerald-600" /> : null}
+                          {holiday ? <span role="img" aria-label={`${holiday.name}, ${formatDate(key)}`} title={holiday.name} className="h-2 w-2 rounded-full bg-emerald-600" /> : null}
+                        </div>
                       </div>
                       <div className="mt-0.5 min-w-0 space-y-0.5 text-[10px] leading-3 sm:mt-1 sm:text-xs sm:leading-4">
                         {!familyPeriod && !holiday && schoolVacationLabel ? (
@@ -422,7 +425,6 @@ export default function CalendarPage() {
                           <p className="text-slate-500">Libre</p>
                         ) : null}
                       </div>
-                      {schoolVacationLabel ? <span role="img" aria-label={schoolVacationLabel} title={schoolVacationLabel} className="absolute -bottom-px -left-px -right-px z-20 h-1 rounded-sm bg-emerald-600 sm:-left-1 sm:-right-1" /> : null}
                     </div>
                   );
                 })}
