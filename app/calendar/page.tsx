@@ -446,16 +446,7 @@ export default function CalendarPage() {
 
           <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <h3 className="text-base font-semibold text-slate-900">Périodes du planning · {monthLabel}</h3>
-            <div aria-label="Repères du calendrier" className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-emerald-800">
-              <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
-                Point : jours fériés
-              </span>
-              <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="h-0.5 w-2 rounded-full bg-emerald-600" />
-                Trait : vacances scolaires · Zone C
-              </span>
-            </div>
+            <p className="mt-1 text-xs leading-5 text-slate-600">Périodes intégrées depuis le planning PDF de Laurent.</p>
             {monthPeriods.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">Aucune période prévue ce mois-ci. Utilisez les flèches pour parcourir les autres mois.</p>
             ) : (
@@ -477,10 +468,7 @@ export default function CalendarPage() {
                 <ul aria-label={`Jours fériés de ${monthLabel}`} className="mt-2 space-y-2">
                   {monthHolidays.map(({ date, name }) => (
                     <li key={`month-holiday-${date}`} className="flex flex-col gap-1 rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold">
-                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
-                        {name}
-                      </span>
+                      <span className="text-sm font-semibold">{name}</span>
                       <span className="text-sm">{formatDate(date)}</span>
                     </li>
                   ))}
@@ -495,10 +483,7 @@ export default function CalendarPage() {
                 <ul aria-label={`Vacances scolaires de la zone C en ${monthLabel}`} className="mt-2 space-y-2">
                   {monthSchoolVacations.map(({ start, end, label }) => (
                     <li key={`month-school-vacation-${start}-${end}`} className="flex flex-col gap-1 rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold">
-                        <span aria-hidden="true" className="h-0.5 w-2 rounded-full bg-emerald-600" />
-                        {label}
-                      </span>
+                      <span className="text-sm font-semibold">{label}</span>
                       <span className="text-sm">{end ? `${formatDate(start)} → ${formatDate(end)}` : `À partir du ${formatDate(start)}`}</span>
                     </li>
                   ))}
@@ -508,8 +493,8 @@ export default function CalendarPage() {
               )}
             </div>
             <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
-              <h4 className="text-sm font-semibold text-slate-900">Réservations faites sur le site · {monthLabel}</h4>
-              <p className="mt-1 text-xs leading-5 text-slate-600">Les réservations des membres sont distinctes des périodes intégrées et des jours fériés. Vous pouvez modifier ou supprimer les vôtres.</p>
+              <h4 className="text-sm font-semibold text-slate-900">Réservations saisies personnellement · {monthLabel}</h4>
+              <p className="mt-1 text-xs leading-5 text-slate-600">Réservations ajoutées directement par les membres sur le site. Vous pouvez modifier ou supprimer les vôtres.</p>
               {reservationError ? <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{reservationError}</p> : null}
               {reservationSuccess ? <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{reservationSuccess}</p> : null}
               {loading ? (
