@@ -61,9 +61,9 @@ create table if not exists public.family_settings (
 
 insert into public.family_settings (family, label, bg_color, border_color, text_color)
 values
-  ('PUGNET', 'PUGNET', '#ffedd5', '#ea580c', '#9a3412'),
-  ('PLAGNOL', 'PLAGNOL', '#f3e8ff', '#7e22ce', '#581c87'),
-  ('NGUYEN', 'NGUYEN', '#fef9c3', '#eab308', '#713f12'),
+  ('PUGNET', 'PUGNET', '#ffedd5', '#f97316', '#9a3412'),
+  ('PLAGNOL', 'PLAGNOL', '#ede9fe', '#6d28d9', '#4c1d95'),
+  ('NGUYEN', 'NGUYEN', '#fef08a', '#ca8a04', '#713f12'),
   ('BRETEAU', 'BRETEAU', '#e0f2fe', '#0284c7', '#0c4a6e')
 on conflict (family) do nothing;
 
