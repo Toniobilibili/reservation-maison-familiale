@@ -11,10 +11,30 @@ import type { Reservation } from '@/lib/types';
 import type { FamilyPeriod, PlanningImport } from '@/lib/types';
 import { ReservationCard } from '@/components/ReservationCard';
 import { getPlanningYears } from '@/lib/planning';
-import { planningNameFamilies } from '@/lib/families';
+import { formatDate, planningNameFamilies } from '@/lib/families';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 
 type OcrPeriod = Omit<FamilyPeriod, 'id' | 'created_at' | 'updated_at'> & { id: string };
+
+function getReservationPersonLabel(reservation: Reservation) {
+  return [reservation.user_first_name ?? reservation.user_full_name ?? 'Famille', reservation.user_family]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function getWeekStartKey(dateKey: string) {
+  const date = new Date(`${dateKey}T00:00:00`);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function getWeekLabel(weekStartKey: string) {
+  const start = new Date(`${weekStartKey}T00:00:00`);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const dateOptions: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+  return `Du ${start.toLocaleDateString('fr-FR', dateOptions)} au ${end.toLocaleDateString('fr-FR', dateOptions)}`;
+}
 
 function parseScheduleOcrPeriods(text: string, year: number, families: string[]): OcrPeriod[] {
   const months: Record<string, number> = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
@@ -143,16 +163,13 @@ export default function AdminPage() {
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [newUserEmail, setNewUserEmail] = useState('');
-  const [newUserPassword, setNewUserPassword] = useState('');
-  const [newUserFullName, setNewUserFullName] = useState('');
-  const [newUserRole, setNewUserRole] = useState<'admin' | 'member'>('member');
-  const [userCreateLoading, setUserCreateLoading] = useState(false);
-  const [userCreateError, setUserCreateError] = useState<string | null>(null);
-  const [userCreateSuccess, setUserCreateSuccess] = useState<string | null>(null);
+  const [editingReservationId, setEditingReservationId] = useState<string | null>(null);
+  const [reservationDraft, setReservationDraft] = useState({ start_date: '', end_date: '', guests: 1, comment: '', status: 'pending' as Reservation['status'] });
   const [reservationError, setReservationError] = useState<string | null>(null);
+  const [reservationMessage, setReservationMessage] = useState<string | null>(null);
   const [periods, setPeriods] = useState<FamilyPeriod[]>([]);
-  const [periodForm, setPeriodForm] = useState({ id: '', year: '2026', family: 'PUGNET', label: '', start_date: '', end_date: '' });
+  const [periodForm, setPeriodForm] = useState({ id: '', year: String(new Date().getFullYear()), family: 'PUGNET', label: '', start_date: '', end_date: '' });
+  const [periodFormOpen, setPeriodFormOpen] = useState(false);
   const [periodMessage, setPeriodMessage] = useState<string | null>(null);
   const [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
   const [editingPeriodDraft, setEditingPeriodDraft] = useState<Omit<FamilyPeriod, 'id' | 'created_at' | 'updated_at'> | null>(null);
@@ -219,13 +236,24 @@ export default function AdminPage() {
       const saved = result.period as FamilyPeriod;
       setPeriods((current) => [
         ...current.filter((period) => period.id !== periodForm.id),
-        saved,
+        { ...saved, source: saved.source ?? periods.find((period) => period.id === periodForm.id)?.source ?? 'manual' },
       ]);
       setPeriodForm({ id: '', year: periodForm.year, family: periodForm.family, label: '', start_date: '', end_date: '' });
+      setPeriodFormOpen(false);
       setPeriodMessage('Période enregistrée.');
     } catch (error) {
       setPeriodMessage(error instanceof Error ? error.message : 'Impossible d’enregistrer la période.');
     }
+  }
+
+  function applyPeriodDateShortcut(kind: 'week' | 'month') {
+    const now = new Date();
+    const start = kind === 'week' ? new Date(now) : new Date(now.getFullYear(), now.getMonth(), 1);
+    if (kind === 'week') start.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    const end = kind === 'week' ? new Date(start) : new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    if (kind === 'week') end.setDate(start.getDate() + 6);
+    const toDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    setPeriodForm({ ...periodForm, year: String(start.getFullYear()), start_date: toDateKey(start), end_date: toDateKey(end) });
   }
 
   async function deletePeriod(id: string) {
@@ -262,10 +290,13 @@ export default function AdminPage() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? 'Impossible d’enregistrer les modifications.');
       const saved = result.period as FamilyPeriod;
-      setPeriods((current) => [
-        ...current.filter((period) => period.id !== editingPeriodId),
-        saved,
-      ]);
+      setPeriods((current) => {
+        const existing = current.find((period) => period.id === editingPeriodId);
+        return [
+          ...current.filter((period) => period.id !== editingPeriodId),
+          { ...saved, source: saved.source ?? existing?.source ?? 'manual' },
+        ];
+      });
       setEditingPeriodId(null);
       setEditingPeriodDraft(null);
       setPeriodMessage('Modifications enregistrées.');
@@ -421,6 +452,7 @@ export default function AdminPage() {
     }
 
     setReservationError(null);
+    setReservationMessage(null);
     setActionLoading(id);
     const { data, error } = await supabase.from('reservations').delete().eq('id', id).select('id');
     if (error) {
@@ -433,71 +465,51 @@ export default function AdminPage() {
     setActionLoading(null);
   }
 
-  async function removeAllReservations() {
-    if (reservations.length === 0 || !window.confirm(`Supprimer les ${reservations.length} réservations ? Cette action est irréversible.`)) {
+  function startEditingReservation(reservation: Reservation) {
+    setEditingReservationId(reservation.id);
+    setReservationDraft({
+      start_date: reservation.start_date,
+      end_date: reservation.end_date,
+      guests: reservation.guests,
+      comment: reservation.comment ?? '',
+      status: reservation.status,
+    });
+    setReservationError(null);
+    setReservationMessage(null);
+  }
+
+  async function saveReservationChanges(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingReservationId) return;
+    setReservationError(null);
+    setReservationMessage(null);
+    if (reservationDraft.status !== 'rejected' && reservationDraft.end_date <= reservationDraft.start_date) {
+      setReservationError('La date de départ doit être postérieure à la date d’arrivée.');
       return;
     }
 
-    setReservationError(null);
-    setActionLoading('all');
-    const { data, error } = await supabase.from('reservations').delete().not('id', 'is', null).select('id');
+    setActionLoading(editingReservationId);
+    const { data, error } = await supabase
+      .from('reservations')
+      .update(reservationDraft)
+      .eq('id', editingReservationId)
+      .select('updated_at')
+      .single();
+
     if (error) {
       setReservationError(error.message);
-    } else if (!data?.length) {
-      setReservationError('Aucune réservation supprimée.');
     } else {
-      setReservations([]);
+      setReservations((current) => current.map((reservation) => reservation.id === editingReservationId
+        ? { ...reservation, ...reservationDraft, comment: reservationDraft.comment || null, updated_at: data.updated_at }
+        : reservation));
+      setEditingReservationId(null);
+      setReservationMessage('Demande mise à jour.');
     }
     setActionLoading(null);
   }
 
-  async function createFamilyUser(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setUserCreateError(null);
-    setUserCreateSuccess(null);
-    setUserCreateLoading(true);
-
-    if (!user) {
-      setUserCreateError('Session admin introuvable. Reconnectez-vous.');
-      setUserCreateLoading(false);
-      return;
-    }
-
-    let response: Response;
-    try {
-      response = await authenticatedFetch('/api/admin/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: newUserEmail,
-          password: newUserPassword,
-          fullName: newUserFullName,
-          role: newUserRole,
-        }),
-      });
-    } catch (error) {
-      setUserCreateError(error instanceof Error ? error.message : 'Impossible de joindre le serveur.');
-      setUserCreateLoading(false);
-      return;
-    }
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      setUserCreateError(result.error ?? 'Impossible de créer le compte.');
-      setUserCreateLoading(false);
-      return;
-    }
-
-    setUserCreateSuccess(`Compte créé pour ${newUserFullName}.`);
-    setNewUserEmail('');
-    setNewUserPassword('');
-    setNewUserFullName('');
-    setNewUserRole('member');
-    setUserCreateLoading(false);
-  }
-
-  const periodYears = [...new Set([...getPlanningYears(), ...periods.map((period) => period.year)])]
+  const periodYears = [...new Set(periods.map((period) => Number(period.start_date.slice(0, 4))))]
+    .filter(Number.isFinite)
     .sort((first, second) => second - first);
   const reservationYears = [...new Set(reservations.map((reservation) => Number(reservation.start_date.slice(0, 4))))]
     .filter(Number.isFinite)
@@ -514,125 +526,125 @@ export default function AdminPage() {
               Importer un planning
             </a>
             <a href="#family-periods" className="flex min-h-11 shrink-0 items-center rounded-2xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
-              Gérer les souhaits
+              Périodes familiales
             </a>
             <a href="#all-reservations" className="flex min-h-11 shrink-0 items-center rounded-2xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
               Toutes les réservations
             </a>
           </nav>
 
-          <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
-            <h2 className="text-lg font-semibold text-slate-900">Créer un compte famille</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">Seul un administrateur connecté peut créer un compte.</p>
 
-            <form onSubmit={createFamilyUser} className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-slate-700">
-                Nom complet
-                <input
-                  type="text"
-                  value={newUserFullName}
-                  onChange={(event) => setNewUserFullName(event.target.value)}
-                  required
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-brand-500"
-                />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">
-                Email
-                <input
-                  type="email"
-                  value={newUserEmail}
-                  onChange={(event) => setNewUserEmail(event.target.value)}
-                  required
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-brand-500"
-                />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">
-                Mot de passe
-                <input
-                  type="password"
-                  value={newUserPassword}
-                  onChange={(event) => setNewUserPassword(event.target.value)}
-                  minLength={6}
-                  required
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-brand-500"
-                />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">
-                Rôle
-                <select
-                  value={newUserRole}
-                  onChange={(event) => setNewUserRole(event.target.value as 'admin' | 'member')}
-                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-brand-500"
-                >
-                  <option value="member">Membre</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </label>
-              <div className="sm:col-span-2">
-                {userCreateError ? <p className="mb-3 text-sm text-rose-600">{userCreateError}</p> : null}
-                {userCreateSuccess ? <p className="mb-3 text-sm text-emerald-700">{userCreateSuccess}</p> : null}
-                <button
-                  type="submit"
-                  disabled={userCreateLoading}
-                  className="w-full rounded-2xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                >
-                  {userCreateLoading ? 'Création...' : 'Créer le compte'}
-                </button>
-              </div>
-            </form>
-          </section>
 
           <section id="family-periods" className="scroll-mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
-            <h2 className="text-lg font-semibold text-slate-900">Souhaits des familles</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">Ajoutez ou corrigez les périodes souhaitées par une famille. Ces périodes ne créent pas de réservation individuelle.</p>
-            <form onSubmit={savePeriod} className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="block text-sm font-medium text-slate-700">Année<input type="number" value={periodForm.year} onChange={(event) => setPeriodForm({ ...periodForm, year: event.target.value })} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3" /></label>
-              <label className="block text-sm font-medium text-slate-700">Famille<select value={periodForm.family} onChange={(event) => setPeriodForm({ ...periodForm, family: event.target.value })} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3"><option>PUGNET</option><option>PLAGNOL</option><option>NGUYEN</option><option>BRETEAU</option></select></label>
-              <label className="block text-sm font-medium text-slate-700">Libellé<input required value={periodForm.label} onChange={(event) => setPeriodForm({ ...periodForm, label: event.target.value })} placeholder="Vacances été" className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3" /></label>
-              <label className="block text-sm font-medium text-slate-700">Début<input required type="date" value={periodForm.start_date} onChange={(event) => setPeriodForm({ ...periodForm, start_date: event.target.value })} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3" /></label>
-              <label className="block text-sm font-medium text-slate-700">Fin<input required type="date" value={periodForm.end_date} onChange={(event) => setPeriodForm({ ...periodForm, end_date: event.target.value })} className="mt-2 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3" /></label>
-              <div className="flex items-end gap-2"><button type="submit" className="min-h-11 rounded-2xl bg-brand-600 px-4 py-3 text-sm font-semibold text-white">Ajouter</button></div>
-            </form>
-            {periodMessage ? <p className="mt-3 text-sm text-slate-600">{periodMessage}</p> : null}
-            <div className="mt-5 space-y-2">
-              {periodYears.map((year) => {
-                const yearPeriods = periods.filter((period) => period.year === year);
-                return (
-                  <details key={year} className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-slate-800">
-                      <span>{year}</span>
-                      <span className="text-xs font-medium text-slate-500">{yearPeriods.length} période{yearPeriods.length > 1 ? 's' : ''}</span>
-                    </summary>
-                    <div className="space-y-2 border-t border-slate-200 p-3">
-                      {yearPeriods.length === 0 ? <p className="px-1 py-2 text-sm text-slate-500">Aucune période enregistrée pour {year}.</p> : yearPeriods.map((period) => editingPeriodId === period.id && editingPeriodDraft ? (
-                        <form key={period.id} onSubmit={(event) => { event.preventDefault(); saveEditedPeriod(); }} className="grid gap-3 rounded-2xl border-2 border-indigo-300 bg-indigo-50 p-3 sm:grid-cols-2">
-                          <label className="text-xs font-semibold text-slate-700">Année du planning<select value={editingPeriodDraft.year} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, year: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">{getPlanningYears().map((optionYear) => <option key={optionYear} value={optionYear}>{optionYear}</option>)}</select></label>
-                          <label className="text-xs font-semibold text-slate-700">Famille<select value={editingPeriodDraft.family} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, family: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">{['PUGNET', 'PLAGNOL', 'NGUYEN', 'BRETEAU'].map((family) => <option key={family} value={family}>{family}</option>)}</select></label>
-                          <label className="text-xs font-semibold text-slate-700">Libellé<input required value={editingPeriodDraft.label} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, label: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
-                          <label className="text-xs font-semibold text-slate-700">Début<input required type="date" value={editingPeriodDraft.start_date} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
-                          <label className="text-xs font-semibold text-slate-700">Fin<input required type="date" value={editingPeriodDraft.end_date} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
-                          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                            <button type="submit" className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Enregistrer les modifications</button>
-                            <button type="button" onClick={() => { setEditingPeriodId(null); setEditingPeriodDraft(null); setPeriodEditError(null); }} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700">Annuler</button>
-                            {periodEditError ? <p role="alert" className="w-full text-sm text-rose-700">{periodEditError}</p> : null}
-                          </div>
-                        </form>
-                      ) : (
-                        <div key={period.id} className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
-                          <p className="text-sm text-slate-700"><strong>{period.family}</strong> · <span className="font-semibold">{period.source === 'pdf' ? 'Planning PDF' : 'Saisie manuelle'}</span> · {period.label} · {period.start_date} → {period.end_date}</p>
-                          <div className="flex gap-2">
-                            <button type="button" onClick={() => startEditingPeriod(period)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">Modifier</button>
-                            <button type="button" onClick={() => deletePeriod(period.id)} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Supprimer</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                );
-              })}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">Périodes familiales</h2>
+                <p className="mt-1 text-sm text-slate-600">Les périodes PDF et manuelles sont classées par année, mois et semaine.</p>
+              </div>
+              <button type="button" onClick={() => { setPeriodFormOpen((open) => !open); setPeriodMessage(null); }} className="min-h-11 rounded-2xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700">
+                {periodFormOpen ? 'Fermer' : '＋ Ajouter une période'}
+              </button>
             </div>
-          </section>
 
+            {periodFormOpen ? (
+              <form onSubmit={savePeriod} className="mt-4 grid gap-3 rounded-2xl border border-brand-100 bg-brand-50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                <h3 className="text-sm font-semibold text-slate-900 sm:col-span-2 lg:col-span-3">Ajouter une période manuellement</h3>
+                <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
+                  <button type="button" onClick={() => applyPeriodDateShortcut('week')} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Semaine actuelle</button>
+                  <button type="button" onClick={() => applyPeriodDateShortcut('month')} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Mois actuel</button>
+                </div>
+                <label className="text-sm font-medium text-slate-700">Année<input type="number" min={2000} max={2200} value={periodForm.year} onChange={(event) => setPeriodForm({ ...periodForm, year: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2" required /></label>
+                <label className="text-sm font-medium text-slate-700">Famille<select value={periodForm.family} onChange={(event) => setPeriodForm({ ...periodForm, family: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2"><option>PUGNET</option><option>PLAGNOL</option><option>NGUYEN</option><option>BRETEAU</option></select></label>
+                <label className="text-sm font-medium text-slate-700">Libellé<input required value={periodForm.label} onChange={(event) => setPeriodForm({ ...periodForm, label: event.target.value })} placeholder="Vacances d’été, week-end…" className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2" /></label>
+                <label className="text-sm font-medium text-slate-700">Début<input required type="date" value={periodForm.start_date} onChange={(event) => setPeriodForm({ ...periodForm, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2" /></label>
+                <label className="text-sm font-medium text-slate-700">Fin<input required type="date" value={periodForm.end_date} onChange={(event) => setPeriodForm({ ...periodForm, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2" /></label>
+                <div className="flex items-end gap-2">
+                  <button type="submit" className="min-h-10 rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Ajouter</button>
+                  <button type="button" onClick={() => setPeriodFormOpen(false)} className="min-h-10 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700">Annuler</button>
+                </div>
+              </form>
+            ) : null}
+            {periodMessage ? <p role="status" className="mt-3 text-sm text-slate-600">{periodMessage}</p> : null}
+
+            {periodYears.length === 0 ? (
+              <p className="mt-4 rounded-2xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Aucune période enregistrée. Importez un planning PDF ou ajoutez une période manuellement.</p>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {periodYears.map((year) => {
+                  const yearPeriods = periods.filter((period) => Number(period.start_date.slice(0, 4)) === year);
+                  const months = [...new Set(yearPeriods.map((period) => period.start_date.slice(5, 7)))].sort((first, second) => second.localeCompare(first));
+                  const importedCount = yearPeriods.filter((period) => period.source === 'pdf').length;
+                  const manualCount = yearPeriods.length - importedCount;
+                  return (
+                    <details key={year} className="overflow-hidden rounded-2xl border border-brand-200 bg-white">
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-brand-50 px-4 py-4">
+                        <span className="text-lg font-bold text-slate-900">{year}</span>
+                        <span className="flex flex-wrap justify-end gap-2 text-xs font-semibold">
+                          {importedCount > 0 ? <span className="rounded-full bg-white px-2.5 py-1 text-slate-600">PDF · {importedCount}</span> : null}
+                          {manualCount > 0 ? <span className="rounded-full bg-white px-2.5 py-1 text-slate-600">Manuelles · {manualCount}</span> : null}
+                        </span>
+                      </summary>
+                      <div className="space-y-2 border-t border-slate-200 bg-slate-50 p-3">
+                        {months.map((month) => {
+                          const monthPeriods = yearPeriods.filter((period) => period.start_date.slice(5, 7) === month);
+                          const monthName = new Date(Number(year), Number(month) - 1, 1).toLocaleDateString('fr-FR', { month: 'long' });
+                          const weeks = [...new Set(monthPeriods.map((period) => getWeekStartKey(period.start_date)))].sort((first, second) => second.localeCompare(first));
+                          return (
+                            <details key={`${year}-${month}`} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-sm font-semibold capitalize text-slate-800">
+                                <span>{monthName}</span>
+                                <span className="text-xs font-medium text-slate-500">{monthPeriods.length} période{monthPeriods.length > 1 ? 's' : ''}</span>
+                              </summary>
+                              <div className="space-y-4 border-t border-slate-200 p-3">
+                                {weeks.map((weekStart) => {
+                                  const weekPeriods = monthPeriods.filter((period) => getWeekStartKey(period.start_date) === weekStart);
+                                  return (
+                                    <details key={weekStart} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-xs font-semibold text-slate-700">
+                                        <span>{getWeekLabel(weekStart)}</span>
+                                        <span className="font-medium text-slate-500">{weekPeriods.length}</span>
+                                      </summary>
+                                      <div className="space-y-2 border-t border-slate-200 p-3">
+                                        {weekPeriods.map((period) => editingPeriodId === period.id && editingPeriodDraft ? (
+                                          <form key={period.id} onSubmit={(event) => { event.preventDefault(); saveEditedPeriod(); }} className="grid gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-3 sm:grid-cols-2">
+                                            <label className="text-xs font-semibold text-slate-700">Année<select value={editingPeriodDraft.year} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, year: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">{[...new Set([...getPlanningYears(), ...periods.map((period) => period.year)])].sort((first, second) => second - first).map((optionYear) => <option key={optionYear} value={optionYear}>{optionYear}</option>)}</select></label>
+                                            <label className="text-xs font-semibold text-slate-700">Famille<select value={editingPeriodDraft.family} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, family: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">{['PUGNET', 'PLAGNOL', 'NGUYEN', 'BRETEAU'].map((family) => <option key={family} value={family}>{family}</option>)}</select></label>
+                                            <label className="text-xs font-semibold text-slate-700 sm:col-span-2">Libellé<input required value={editingPeriodDraft.label} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, label: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+                                            <label className="text-xs font-semibold text-slate-700">Début<input required type="date" value={editingPeriodDraft.start_date} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+                                            <label className="text-xs font-semibold text-slate-700">Fin<input required type="date" value={editingPeriodDraft.end_date} onChange={(event) => setEditingPeriodDraft({ ...editingPeriodDraft, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" /></label>
+                                            <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                                              <button type="submit" className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Enregistrer</button>
+                                              <button type="button" onClick={() => { setEditingPeriodId(null); setEditingPeriodDraft(null); setPeriodEditError(null); }} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700">Annuler</button>
+                                              {periodEditError ? <p role="alert" className="w-full text-sm text-rose-700">{periodEditError}</p> : null}
+                                            </div>
+                                          </form>
+                                        ) : (
+                                          <div key={period.id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+                                            <div className="min-w-0">
+                                              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-800"><span>{period.family}</span><span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">{period.source === 'pdf' ? 'PDF' : 'Manuelle'}</span></div>
+                                              <p className="mt-1 text-sm text-slate-600">{period.label} · {formatDate(period.start_date)} → {formatDate(period.end_date)}</p>
+                                            </div>
+                                            <div className="flex shrink-0 gap-2">
+                                              <button type="button" onClick={() => startEditingPeriod(period)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold">Modifier</button>
+                                              <button type="button" onClick={() => deletePeriod(period.id)} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Supprimer</button>
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </details>
+                                  );
+                                })}
+                              </div>
+                            </details>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  );
+                })}
+              </div>
+            )}
+          </section>
           <section id="planning-import" className="scroll-mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <h2 className="text-lg font-semibold text-slate-900">Importer un planning</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">Importez une image JPEG ou un PDF du programme familial. Le texte est reconnu localement, puis les périodes datées restent modifiables avant leur synchronisation.</p>
@@ -652,55 +664,89 @@ export default function AdminPage() {
           </section>
 
           <section id="all-reservations" className="scroll-mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-slate-900">Toutes les réservations</h2>
-                <p className="mt-2 text-sm leading-6 text-slate-600">Consultez et supprimez chaque réservation, ou videz toute la liste.</p>
-              </div>
-              <button
-                type="button"
-                onClick={removeAllReservations}
-                disabled={loading || reservations.length === 0 || actionLoading === 'all'}
-                className="min-h-11 rounded-2xl border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {actionLoading === 'all' ? 'Suppression...' : 'Tout supprimer'}
-              </button>
-            </div>
-            {reservationError ? <p className="mt-3 text-sm text-rose-600">Impossible de supprimer la réservation : {reservationError}</p> : null}
+            <h2 className="text-lg font-semibold text-slate-900">Demandes de réservation</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Ouvrez une année, un mois puis une semaine pour consulter, modifier ou supprimer les demandes regroupées par nom.</p>
+            {reservationError ? <p role="alert" className="mt-3 text-sm text-rose-600">{reservationError}</p> : null}
+            {reservationMessage ? <p role="status" className="mt-3 text-sm text-emerald-700">{reservationMessage}</p> : null}
           </section>
 
-          {loading ? null : reservations.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-6 text-center text-slate-600 shadow-soft">
-              Aucune réservation.
-            </div>
-          ) : (
-            <div className="space-y-4">
+          {loading ? null : reservations.length === 0 ? null : (
+            <div className="space-y-3">
               {reservationYears.map((year) => {
                 const yearReservations = reservations.filter((reservation) => Number(reservation.start_date.slice(0, 4)) === year);
+                const months = [...new Set(yearReservations.map((reservation) => reservation.start_date.slice(5, 7)))].sort((first, second) => second.localeCompare(first));
                 return (
-                  <details key={year} open={year === new Date().getFullYear()} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 text-base font-semibold text-slate-900 sm:px-5">
-                      <span>Réservations {year}</span>
-                      <span className="text-sm font-medium text-slate-500">{yearReservations.length} réservation{yearReservations.length > 1 ? 's' : ''}</span>
+                  <details key={year} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-brand-50 px-4 py-4 sm:px-5">
+                      <span className="text-lg font-bold text-slate-900">{year}</span>
+                      <span className="text-xs font-semibold text-slate-500">{yearReservations.length} demande{yearReservations.length > 1 ? 's' : ''}</span>
                     </summary>
-                    <div className="space-y-4 border-t border-slate-200 bg-slate-50 p-3 sm:p-4">
-                      {yearReservations.map((reservation) => (
-                        <div key={reservation.id} className="rounded-3xl border border-slate-200 bg-white p-3 shadow-soft sm:p-4">
-                          <ReservationCard
-                            reservation={reservation}
-                            actions={(
-                              <button
-                                type="button"
-                                onClick={() => removeReservation(reservation.id)}
-                                disabled={actionLoading === reservation.id || actionLoading === 'all'}
-                                className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
-                              >
-                                Supprimer
-                              </button>
-                            )}
-                          />
-                        </div>
-                      ))}
+                    <div className="space-y-2 border-t border-slate-200 bg-slate-50 p-3">
+                      {months.map((month) => {
+                        const monthReservations = yearReservations.filter((reservation) => reservation.start_date.slice(5, 7) === month);
+                        const monthLabel = new Date(Number(year), Number(month) - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+                        const weeks = [...new Set(monthReservations.map((reservation) => getWeekStartKey(reservation.start_date)))]
+                          .sort((first, second) => second.localeCompare(first));
+                        return (
+                          <details key={`${year}-${month}`} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-sm font-semibold text-slate-800">
+                              <span className="capitalize">{monthLabel}</span>
+                              <span className="text-xs font-medium text-slate-500">{monthReservations.length} demande{monthReservations.length > 1 ? 's' : ''}</span>
+                            </summary>
+                            <div className="space-y-2 border-t border-slate-200 bg-slate-50 p-3">
+                              {weeks.map((weekStart) => {
+                                const weekReservations = monthReservations.filter((reservation) => getWeekStartKey(reservation.start_date) === weekStart);
+                                const people = [...new Set(weekReservations.map(getReservationPersonLabel))]
+                                  .sort((first, second) => first.localeCompare(second, 'fr'));
+                                return (
+                                  <details key={weekStart} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 text-sm font-semibold text-slate-700">
+                                      <span>{getWeekLabel(weekStart)}</span>
+                                      <span className="text-xs font-medium text-slate-500">{weekReservations.length} demande{weekReservations.length > 1 ? 's' : ''}</span>
+                                    </summary>
+                                    <div className="space-y-4 border-t border-slate-200 p-3">
+                                      {people.map((person) => (
+                                        <div key={`${year}-${month}-${weekStart}-${person}`}>
+                                          <h3 className="mb-2 text-sm font-semibold text-slate-700">{person}</h3>
+                                          <div className="space-y-3">
+                                            {weekReservations.filter((reservation) => getReservationPersonLabel(reservation) === person).map((reservation) => (
+                                      <div key={reservation.id}>
+                                        {editingReservationId === reservation.id ? (
+                                          <form onSubmit={saveReservationChanges} className="grid gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-3 sm:grid-cols-2">
+                                            <label className="text-xs font-semibold text-slate-700">Arrivée<input type="date" value={reservationDraft.start_date} onChange={(event) => setReservationDraft({ ...reservationDraft, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
+                                            <label className="text-xs font-semibold text-slate-700">Départ<input type="date" value={reservationDraft.end_date} onChange={(event) => setReservationDraft({ ...reservationDraft, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
+                                            <label className="text-xs font-semibold text-slate-700">Nombre de personnes<input type="number" min={1} max={99} value={reservationDraft.guests} onChange={(event) => setReservationDraft({ ...reservationDraft, guests: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
+                                            <label className="text-xs font-semibold text-slate-700">Statut<select value={reservationDraft.status} onChange={(event) => setReservationDraft({ ...reservationDraft, status: event.target.value as Reservation['status'] })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="pending">En attente</option><option value="approved">Validée</option><option value="rejected">Refusée</option></select></label>
+                                            <label className="text-xs font-semibold text-slate-700 sm:col-span-2">Commentaire<textarea value={reservationDraft.comment} onChange={(event) => setReservationDraft({ ...reservationDraft, comment: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" rows={2} /></label>
+                                            <div className="flex flex-wrap gap-2 sm:col-span-2">
+                                              <button type="submit" disabled={actionLoading === reservation.id} className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{actionLoading === reservation.id ? 'Enregistrement...' : 'Enregistrer'}</button>
+                                              <button type="button" onClick={() => setEditingReservationId(null)} disabled={actionLoading === reservation.id} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700">Annuler</button>
+                                            </div>
+                                          </form>
+                                        ) : (
+                                          <ReservationCard
+                                            reservation={reservation}
+                                            actions={(
+                                              <>
+                                                <button type="button" onClick={() => startEditingReservation(reservation)} disabled={actionLoading === reservation.id} className="rounded-2xl border border-brand-200 px-4 py-3 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60">Modifier</button>
+                                                <button type="button" onClick={() => removeReservation(reservation.id)} disabled={actionLoading === reservation.id} className="rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60">Supprimer</button>
+                                              </>
+                                            )}
+                                          />
+                                        )}
+                                      </div>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </details>
+                                );
+                              })}
+                            </div>
+                          </details>
+                        );
+                      })}
                     </div>
                   </details>
                 );
