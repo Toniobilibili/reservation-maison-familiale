@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabaseClient';
 import type { Reservation } from '@/lib/types';
 import { families, formatDate, getFamilyStyle, getFamilyVisualStyle } from '@/lib/families';
 import { defaultFamilyPeriods, getPeriodForDate, isPeriodEnd, isPeriodStart, mergeFamilyPeriodsWithDefaults } from '@/lib/planning';
+import { getFrenchPublicHolidays, getFrenchPublicHolidaysForMonth } from '@/lib/publicHolidays';
 import type { FamilyPeriod } from '@/lib/types';
 
 const weekdayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
@@ -44,12 +45,6 @@ function getCalendarGrid(year: number, month: number) {
   return weeks;
 }
 
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
 function daysBetween(start: Date, end: Date) {
   return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
@@ -66,42 +61,6 @@ function getBarPosition(startDate: string, endDate: string, week: Date[]) {
     left: `calc(${offset} * 14.2857% + 2px)`,
     width: `calc(${span} * 14.2857% - 4px)`,
   };
-}
-
-function getEasterSunday(year: number) {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(year, month, day);
-}
-
-function holidaysForYear(year: number) {
-  const easterSunday = getEasterSunday(year);
-
-  return {
-    [`${year}-01-01`]: "Jour de l'an",
-    [getDateKey(addDays(easterSunday, 1))]: 'Lundi de Pâques',
-    [`${year}-05-01`]: 'Fête du Travail',
-    [`${year}-05-08`]: 'Victoire 1945',
-    [getDateKey(addDays(easterSunday, 39))]: 'Ascension',
-    [getDateKey(addDays(easterSunday, 50))]: 'Lundi de Pentecôte',
-    [`${year}-07-14`]: 'Fête nationale',
-    [`${year}-08-15`]: 'Assomption',
-    [`${year}-11-01`]: 'Toussaint',
-    [`${year}-11-11`]: 'Armistice',
-    [`${year}-12-25`]: 'Noël',
-  } as Record<string, string>;
 }
 
 const zoneCVacations: Array<{ start: string; end: string; label: string }> = [
@@ -187,8 +146,12 @@ export default function CalendarPage() {
     loadReservations();
   }, []);
 
-  const holidays = useMemo(() => holidaysForYear(year), [year]);
+  const holidaysByDate = useMemo(
+    () => new Map([year - 1, year, year + 1].flatMap((holidayYear) => getFrenchPublicHolidays(holidayYear).map((holiday) => [holiday.date, holiday] as const))),
+    [year]
+  );
   const schoolVacations = useMemo(() => schoolVacationsForYear(year), [year]);
+  const monthHolidays = useMemo(() => getFrenchPublicHolidaysForMonth(year, monthIndex), [monthIndex, year]);
 
   const reservedMap = useMemo(() => {
     const map: Record<string, Reservation[]> = {};
@@ -240,7 +203,6 @@ export default function CalendarPage() {
   const monthPeriods = familyPeriods
     .filter((period) => period.start_date <= monthEndKey && period.end_date >= monthStartKey)
     .sort((first, second) => first.start_date.localeCompare(second.start_date));
-
   return (
     <ProtectedPage>
       <AppShell title="Calendrier">
@@ -273,7 +235,10 @@ export default function CalendarPage() {
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-700">
                   <span className="rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">Vacances scolaires - zone C</span>
-                  <span className="rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">Jours fériés</span>
+                  <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">
+                    <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
+                    Jours fériés
+                  </span>
                   <span className="text-slate-500">Les jours concernés sont marqués en vert.</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2 text-sm text-slate-600">
@@ -309,7 +274,7 @@ export default function CalendarPage() {
                 {week.map((day) => {
                   const key = getDateKey(day);
                   const isCurrentMonth = day.getMonth() === monthIndex;
-                  const holidayLabel = holidays[key];
+                  const holiday = holidaysByDate.get(key);
                   const schoolVacationLabel = schoolVacations[key];
                   const dayReservations = reservedMap[key];
                   const isReserved = Boolean(dayReservations?.length);
@@ -324,18 +289,19 @@ export default function CalendarPage() {
                       className={`min-h-[81px] border p-1 text-left transition sm:min-h-[102px] sm:p-1.5 ${
                         familyPeriod
                           ? `${periodStyle.cell} ${periodStart ? 'rounded-l-2xl border-l-4' : 'border-l-0'} ${periodEnd ? 'rounded-r-2xl border-r-4' : 'border-r-0'}`
-                          : holidayLabel || schoolVacationLabel
+                          : holiday || schoolVacationLabel
                           ? 'rounded-xl border border-emerald-300 bg-emerald-50 text-slate-900'
                           : 'rounded-xl border border-slate-200 bg-white text-slate-700'
                       } ${isCurrentMonth ? '' : 'opacity-40'}`}
                     >
                       <div className="flex items-start justify-between gap-1">
                         <span className="text-xs font-semibold sm:text-sm">{day.getDate()}</span>
+                        {holiday ? <span role="img" aria-label={`${holiday.name}, ${formatDate(key)}`} title={holiday.name} className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-emerald-600" /> : null}
                       </div>
                       <div className="mt-0.5 min-w-0 space-y-0.5 text-[10px] leading-3 sm:mt-1 sm:text-xs sm:leading-4">
-                        {!familyPeriod && (holidayLabel || schoolVacationLabel) ? (
-                          <p className="truncate text-emerald-700">{holidayLabel ?? schoolVacationLabel}</p>
-                        ) : !familyPeriod ? (
+                        {!familyPeriod && !holiday && schoolVacationLabel ? (
+                          <p className="truncate text-emerald-700">{schoolVacationLabel}</p>
+                        ) : !familyPeriod && !holiday ? (
                           <p className="text-slate-500">Libre</p>
                         ) : null}
                       </div>
@@ -375,6 +341,21 @@ export default function CalendarPage() {
                 })}
               </ul>
             )}
+            <div className="mt-4">
+              <h4 className="text-sm font-semibold text-emerald-800">Jours fériés · {monthLabel}</h4>
+              {monthHolidays.length > 0 ? (
+                <ul aria-label={`Jours fériés de ${monthLabel}`} className="mt-2 space-y-2">
+                  {monthHolidays.map(({ date, name }) => (
+                    <li key={`month-holiday-${date}`} className="flex flex-col gap-1 rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="text-sm font-semibold">{name}</span>
+                      <span className="text-sm">{formatDate(date)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-emerald-700">Aucun jour férié ce mois-ci.</p>
+              )}
+            </div>
           </section>
 
         </div>
