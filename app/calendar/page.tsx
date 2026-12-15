@@ -320,14 +320,17 @@ export default function CalendarPage() {
     <ProtectedPage>
       <AppShell title="Calendrier">
         <div className="space-y-5 sm:space-y-6">
-          <div className="flex items-center justify-between gap-3">
-            <button onClick={goPreviousMonth} className="h-11 w-11 rounded-2xl border border-slate-200 bg-white text-lg font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
-              ←
-            </button>
-            <h2 className="min-w-0 flex-1 text-center text-lg font-semibold capitalize text-slate-900 sm:text-xl">{monthLabel}</h2>
-            <button onClick={goNextMonth} className="h-11 w-11 rounded-2xl border border-slate-200 bg-white text-lg font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
-              →
-            </button>
+          <div className="rounded-2xl border border-brand-100 bg-brand-50/60 p-2">
+            <div className="flex items-center justify-between gap-3">
+              <button type="button" onClick={goPreviousMonth} aria-label="Afficher le mois précédent" title="Mois précédent" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-brand-200 bg-white text-xl font-semibold text-brand-700 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">
+                ←
+              </button>
+              <h2 className="min-w-0 flex-1 text-center text-lg font-semibold capitalize text-slate-900 sm:text-xl">{monthLabel}</h2>
+              <button type="button" onClick={goNextMonth} aria-label="Afficher le mois suivant" title="Mois suivant" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-brand-200 bg-white text-xl font-semibold text-brand-700 shadow-sm transition hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">
+                →
+              </button>
+            </div>
+            <p className="mt-1 text-center text-[11px] font-medium text-brand-700">Utilisez les flèches pour changer de mois</p>
           </div>
           <div className="flex justify-center">
             <span aria-label={`Année affichée : ${year}`} className="rounded-xl border border-slate-200 bg-white px-5 py-2 text-sm font-semibold text-slate-700 shadow-sm">
