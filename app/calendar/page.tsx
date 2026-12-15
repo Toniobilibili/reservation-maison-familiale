@@ -172,7 +172,6 @@ export default function CalendarPage() {
     () => new Map([year - 1, year, year + 1].flatMap((vacationYear) => Object.entries(schoolVacationsForYear(vacationYear)))),
     [year]
   );
-  const monthHolidays = useMemo(() => getFrenchPublicHolidaysForMonth(year, monthIndex), [monthIndex, year]);
 
   const reservedMap = useMemo(() => {
     const map: Record<string, Reservation[]> = {};
@@ -224,9 +223,6 @@ export default function CalendarPage() {
   const monthPeriods = familyPeriods
     .filter((period) => period.start_date <= monthEndKey && period.end_date >= monthStartKey)
     .sort((first, second) => first.start_date.localeCompare(second.start_date));
-  const monthSchoolVacations = zoneCVacations
-    .filter((vacation) => vacation.start <= monthEndKey && (vacation.end ?? vacation.start) >= monthStartKey)
-    .sort((first, second) => first.start.localeCompare(second.start));
   const monthReservations = reservations
     .filter((reservation) => reservation.status !== 'rejected' && reservation.start_date <= monthEndKey && reservation.end_date >= monthStartKey)
     .sort((first, second) => first.start_date.localeCompare(second.start_date));
@@ -348,11 +344,11 @@ export default function CalendarPage() {
                   Les encadrés indiquent les périodes du planning familial.
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-700">
-                  <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">
+                  <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-slate-700">
                     <span aria-hidden="true" className="h-1 w-2 rounded-full bg-emerald-600" />
                     Vacances scolaires - zone C
                   </span>
-                  <span className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-1.5">
+                  <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-slate-700">
                     <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
                     Jours fériés
                   </span>
@@ -406,8 +402,6 @@ export default function CalendarPage() {
                       className={`min-h-[81px] border p-1 text-left transition sm:min-h-[102px] sm:p-1.5 ${
                         familyPeriod
                           ? `${periodStyle.cell} ${periodStart ? 'rounded-l-2xl border-l-4' : 'border-l-0'} ${periodEnd ? 'rounded-r-2xl border-r-4' : 'border-r-0'}`
-                          : holiday || schoolVacationLabel
-                          ? 'rounded-xl border border-emerald-300 bg-emerald-50 text-slate-900'
                           : 'rounded-xl border border-slate-200 bg-white text-slate-700'
                       } ${isCurrentMonth ? '' : 'opacity-40'}`}
                     >
@@ -419,11 +413,7 @@ export default function CalendarPage() {
                         </div>
                       </div>
                       <div className="mt-0.5 min-w-0 space-y-0.5 text-[10px] leading-3 sm:mt-1 sm:text-xs sm:leading-4">
-                        {!familyPeriod && !holiday && schoolVacationLabel ? (
-                          <p className="truncate text-emerald-700">{schoolVacationLabel}</p>
-                        ) : !familyPeriod && !holiday ? (
-                          <p className="text-slate-500">Libre</p>
-                        ) : null}
+                        {!familyPeriod && !holiday && !schoolVacationLabel ? <p className="text-slate-500">Libre</p> : null}
                       </div>
                     </div>
                   );
@@ -462,42 +452,6 @@ export default function CalendarPage() {
                 })}
               </ul>
             )}
-            <div className="mt-4">
-              <h4 className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
-                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
-                Jours fériés · {monthLabel}
-              </h4>
-              {monthHolidays.length > 0 ? (
-                <ul aria-label={`Jours fériés de ${monthLabel}`} className="mt-2 space-y-2">
-                  {monthHolidays.map(({ date, name }) => (
-                    <li key={`month-holiday-${date}`} className="flex flex-col gap-1 rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
-                      <span className="text-sm font-semibold">{name}</span>
-                      <span className="text-sm">{formatDate(date)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-emerald-700">Aucun jour férié ce mois-ci.</p>
-              )}
-            </div>
-            <div className="mt-4">
-              <h4 className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
-                <span aria-hidden="true" className="h-1 w-2 rounded-full bg-emerald-600" />
-                Vacances scolaires · Zone C · {monthLabel}
-              </h4>
-              {monthSchoolVacations.length > 0 ? (
-                <ul aria-label={`Vacances scolaires de la zone C en ${monthLabel}`} className="mt-2 space-y-2">
-                  {monthSchoolVacations.map(({ start, end, label }) => (
-                    <li key={`month-school-vacation-${start}-${end}`} className="flex flex-col gap-1 rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-800 sm:flex-row sm:items-center sm:justify-between">
-                      <span className="text-sm font-semibold">{label}</span>
-                      <span className="text-sm">{end ? `${formatDate(start)} → ${formatDate(end)}` : `À partir du ${formatDate(start)}`}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-emerald-700">Aucune période de vacances scolaires de zone C ce mois-ci.</p>
-              )}
-            </div>
             <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
               <h4 className="text-sm font-semibold text-slate-900">Réservations saisies personnellement · {monthLabel}</h4>
               <p className="mt-1 text-xs leading-5 text-slate-600">Réservations ajoutées directement par les membres sur le site. Vous pouvez modifier ou supprimer les vôtres.</p>
