@@ -333,6 +333,7 @@ export default function CalendarPage() {
           <section className="-mx-1 rounded-3xl border border-slate-200 bg-white p-1 shadow-soft sm:mx-0 sm:p-3">
             <div className="mb-4 flex flex-col gap-3">
               {familyPeriodsError ? <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{familyPeriodsError}</p> : null}
+              {reservationLoadError ? <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Impossible de charger les réservations : {reservationLoadError}</p> : null}
               <h3 className="text-lg font-semibold capitalize text-slate-900 sm:text-xl">{monthLabel}</h3>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
                 <h4 className="text-sm font-semibold text-slate-900">Légende du calendrier</h4>
@@ -433,13 +434,11 @@ export default function CalendarPage() {
             </div>
           </section>
 
+          {(monthPdfPeriods.length > 0 || monthManualPeriods.length > 0 || monthReservations.length > 0) ? (
           <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <h3 className="text-base font-semibold text-slate-900">Périodes du planning · {monthLabel}</h3>
-            <p className="mt-1 text-xs leading-5 text-slate-600">Les périodes PDF et les saisies manuelles sont séparées ; chaque période garde la couleur de sa famille.</p>
-            <h4 className="mt-4 text-sm font-semibold text-slate-900">Intégrations PDF de Laurent</h4>
-            {monthPdfPeriods.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">Aucune période intégrée par PDF pour ce mois.</p>
-            ) : (
+            {monthPdfPeriods.length > 0 ? <>
+              <h4 className="mt-4 text-sm font-semibold text-slate-900">Intégrations PDF de Laurent</h4>
               <ul className="mt-3 space-y-2">
                 {monthPdfPeriods.map((period) => {
                   const style = getFamilyStyle(period.family);
@@ -451,12 +450,9 @@ export default function CalendarPage() {
                   );
                 })}
               </ul>
-            )}
-            <div className="mt-4 border-t border-slate-200 pt-4">
+            </> : null}
+            {monthManualPeriods.length > 0 ? <div className="mt-4 border-t border-slate-200 pt-4">
               <h4 className="text-sm font-semibold text-slate-900">Périodes saisies manuellement · {monthLabel}</h4>
-              {monthManualPeriods.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-600">Aucune période saisie manuellement ce mois-ci.</p>
-              ) : (
                 <ul className="mt-3 space-y-2">
                   {monthManualPeriods.map((period) => {
                     const style = getFamilyStyle(period.family);
@@ -468,20 +464,13 @@ export default function CalendarPage() {
                     );
                   })}
                 </ul>
-              )}
-            </div>
-            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+            </div> : null}
+            {monthReservations.length > 0 ? <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
               <h4 className="text-sm font-semibold text-slate-900">Réservations saisies personnellement · {monthLabel}</h4>
-              <p className="mt-1 text-xs leading-5 text-slate-600">Réservations ajoutées directement par les membres sur le site. Vous pouvez modifier ou supprimer les vôtres.</p>
+              <p className="mt-1 text-xs leading-5 text-slate-600">Vous pouvez modifier ou supprimer vos réservations.</p>
               {reservationError ? <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{reservationError}</p> : null}
               {reservationSuccess ? <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{reservationSuccess}</p> : null}
-              {loading ? (
-                <p className="mt-3 text-sm text-slate-600">Chargement des réservations…</p>
-              ) : reservationLoadError ? (
-                <p role="alert" className="mt-3 text-sm text-rose-700">Impossible de charger les réservations : {reservationLoadError}</p>
-              ) : monthReservations.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-600">Aucune réservation ce mois-ci.</p>
-              ) : (
+              {monthReservations.length > 0 ? (
                 <ul aria-label={`Réservations du site en ${monthLabel}`} className="mt-3 space-y-3">
                   {monthReservations.map((reservation) => {
                     const canManage = reservation.user_id === user?.id;
@@ -525,9 +514,10 @@ export default function CalendarPage() {
                     );
                   })}
                 </ul>
-              )}
-            </div>
+              ) : null}
+            </div> : null}
           </section>
+          ) : null}
 
         </div>
       </AppShell>
