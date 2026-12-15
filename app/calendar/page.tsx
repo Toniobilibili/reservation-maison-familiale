@@ -9,7 +9,7 @@ import type { Reservation } from '@/lib/types';
 import { families, formatDate, getFamilyStyle, getFamilyVisualStyle } from '@/lib/families';
 import { ReservationCard } from '@/components/ReservationCard';
 import { getPeriodForDate, isPeriodEnd, isPeriodStart } from '@/lib/planning';
-import { getFrenchPublicHolidays } from '@/lib/publicHolidays';
+import { getFrenchPublicHolidaysForMonth, getFrenchPublicHolidays } from '@/lib/publicHolidays';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import type { FamilyPeriod } from '@/lib/types';
 
@@ -216,6 +216,10 @@ export default function CalendarPage() {
   });
   const monthStartKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}-01`;
   const monthEndKey = getDateKey(new Date(year, monthIndex + 1, 0));
+  const monthHolidays = getFrenchPublicHolidaysForMonth(year, monthIndex);
+  const monthSchoolVacations = zoneCVacations
+    .filter((vacation) => vacation.start <= monthEndKey && (vacation.end ?? vacation.start) >= monthStartKey)
+    .sort((first, second) => first.start.localeCompare(second.start));
   const monthPdfPeriods = familyPeriods
     .filter((period) => period.source === 'pdf' && period.start_date <= monthEndKey && period.end_date >= monthStartKey)
     .sort((first, second) => first.start_date.localeCompare(second.start_date));
@@ -434,7 +438,7 @@ export default function CalendarPage() {
             </div>
           </section>
 
-          {(monthPdfPeriods.length > 0 || monthManualPeriods.length > 0 || monthReservations.length > 0) ? (
+          {(monthPdfPeriods.length > 0 || monthManualPeriods.length > 0 || monthReservations.length > 0 || monthHolidays.length > 0 || monthSchoolVacations.length > 0) ? (
           <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <h3 className="text-base font-semibold text-slate-900">Périodes du planning · {monthLabel}</h3>
             {monthPdfPeriods.length > 0 ? <>
@@ -464,6 +468,34 @@ export default function CalendarPage() {
                     );
                   })}
                 </ul>
+            </div> : null}
+            {monthHolidays.length > 0 ? <div className="mt-4 border-t border-slate-200 pt-4">
+              <h4 className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
+                Jours fériés
+              </h4>
+              <ul className="mt-2 space-y-1">
+                {monthHolidays.map(({ date, name }) => (
+                  <li key={`month-holiday-${date}`} className="flex flex-col justify-between gap-1 py-1 text-sm text-slate-700 sm:flex-row sm:items-center">
+                    <span>{name}</span>
+                    <span className="text-slate-500">{formatDate(date)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div> : null}
+            {monthSchoolVacations.length > 0 ? <div className="mt-4 border-t border-slate-200 pt-4">
+              <h4 className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <span aria-hidden="true" className="h-1 w-2 rounded-full bg-emerald-600" />
+                Vacances scolaires · Zone C
+              </h4>
+              <ul className="mt-2 space-y-1">
+                {monthSchoolVacations.map(({ start, end, label }) => (
+                  <li key={`month-school-vacation-${start}-${end ?? 'ongoing'}`} className="flex flex-col justify-between gap-1 py-1 text-sm text-slate-700 sm:flex-row sm:items-center">
+                    <span>{label}</span>
+                    <span className="text-slate-500">{end ? `${formatDate(start)} → ${formatDate(end)}` : `À partir du ${formatDate(start)}`}</span>
+                  </li>
+                ))}
+              </ul>
             </div> : null}
             {monthReservations.length > 0 ? <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
               <h4 className="text-sm font-semibold text-slate-900">Réservations saisies personnellement · {monthLabel}</h4>
