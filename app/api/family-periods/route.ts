@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
 
-  if (!token) return NextResponse.json({ error: 'Session introuvable. Reconnectez-vous.' }, { status: 401 });
+  if (!token) return NextResponse.json({ error: 'Impossible de vérifier l’accès au planning. Actualisez la page et réessayez.' }, { status: 401 });
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     return NextResponse.json({ error: 'Configuration Supabase incomplète côté serveur.' }, { status: 500 });
   }
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   });
   const { data: authData, error: authError } = await userClient.auth.getUser(token);
   if (authError || !authData.user) {
-    return NextResponse.json({ error: 'Session invalide. Reconnectez-vous.' }, { status: 401 });
+    return NextResponse.json({ error: 'Impossible de vérifier l’accès au planning. Actualisez la page et réessayez.' }, { status: 401 });
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
