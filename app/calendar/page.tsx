@@ -463,7 +463,10 @@ export default function CalendarPage() {
               </ul>
             )}
             <div className="mt-4">
-              <h4 className="text-sm font-semibold text-emerald-800">Jours fériés · {monthLabel}</h4>
+              <h4 className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-600" />
+                Jours fériés · {monthLabel}
+              </h4>
               {monthHolidays.length > 0 ? (
                 <ul aria-label={`Jours fériés de ${monthLabel}`} className="mt-2 space-y-2">
                   {monthHolidays.map(({ date, name }) => (
@@ -478,7 +481,10 @@ export default function CalendarPage() {
               )}
             </div>
             <div className="mt-4">
-              <h4 className="text-sm font-semibold text-emerald-800">Vacances scolaires · Zone C · {monthLabel}</h4>
+              <h4 className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
+                <span aria-hidden="true" className="h-1 w-2 rounded-full bg-emerald-600" />
+                Vacances scolaires · Zone C · {monthLabel}
+              </h4>
               {monthSchoolVacations.length > 0 ? (
                 <ul aria-label={`Vacances scolaires de la zone C en ${monthLabel}`} className="mt-2 space-y-2">
                   {monthSchoolVacations.map(({ start, end, label }) => (
