@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabaseClient';
 import type { Reservation } from '@/lib/types';
 import { families, formatDate, getFamilyStyle, getFamilyVisualStyle } from '@/lib/families';
 import { ReservationCard } from '@/components/ReservationCard';
+import { normalizeReservationDates } from '@/lib/reservationDates';
 import { getPeriodForDate, isPeriodEnd, isPeriodStart } from '@/lib/planning';
 import { getFrenchPublicHolidaysForMonth, getFrenchPublicHolidays } from '@/lib/publicHolidays';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
@@ -128,12 +129,12 @@ export default function CalendarPage() {
           data.map((item: any) => {
             const profile = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles;
 
-            return {
+            return normalizeReservationDates({
               ...item,
               user_full_name: profile?.full_name ?? 'Famille',
               user_first_name: profile?.first_name ?? undefined,
               user_family: profile?.family ?? undefined,
-            };
+            });
           })
         );
       }
@@ -231,10 +232,11 @@ export default function CalendarPage() {
     .sort((first, second) => first.start_date.localeCompare(second.start_date));
 
   function startEditingReservation(reservation: Reservation) {
+    const dates = normalizeReservationDates(reservation);
     setEditingReservationId(reservation.id);
     setEditReservationForm({
-      start_date: reservation.start_date,
-      end_date: reservation.end_date,
+      start_date: dates.start_date,
+      end_date: dates.end_date,
       guests: reservation.guests,
       comment: reservation.comment ?? '',
     });

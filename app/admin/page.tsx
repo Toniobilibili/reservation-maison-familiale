@@ -13,6 +13,7 @@ import { ReservationCard } from '@/components/ReservationCard';
 import { getPlanningYears } from '@/lib/planning';
 import { formatDate, planningNameFamilies } from '@/lib/families';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
+import { normalizeReservationDates } from '@/lib/reservationDates';
 
 type OcrPeriod = Omit<FamilyPeriod, 'id' | 'created_at' | 'updated_at'> & { id: string };
 
@@ -196,7 +197,7 @@ export default function AdminPage() {
         .order('created_at', { ascending: false });
       if (data) {
         setReservations(
-          data.map((item: any) => ({
+          data.map((item: any) => normalizeReservationDates({
             ...item,
             user_full_name: item.profiles?.full_name ?? 'Famille',
             user_first_name: item.profiles?.first_name ?? undefined,
@@ -467,10 +468,11 @@ export default function AdminPage() {
   }
 
   function startEditingReservation(reservation: Reservation) {
+    const dates = normalizeReservationDates(reservation);
     setEditingReservationId(reservation.id);
     setReservationDraft({
-      start_date: reservation.start_date,
-      end_date: reservation.end_date,
+      start_date: dates.start_date,
+      end_date: dates.end_date,
       guests: reservation.guests,
       comment: reservation.comment ?? '',
       status: reservation.status,

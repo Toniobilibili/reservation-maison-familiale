@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabaseClient';
 import type { Reservation } from '@/lib/types';
 import { formatDate, getFamilyStyle, getFamilyVisualStyle } from '@/lib/families';
 import { ReservationCard } from '@/components/ReservationCard';
+import { normalizeReservationDates } from '@/lib/reservationDates';
 
 const weekdayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
@@ -198,7 +199,7 @@ export default function BookPage() {
         .eq('status', 'approved')
         .order('start_date', { ascending: true });
       if (data) {
-        setReservations(data.map((item: any) => ({
+        setReservations(data.map((item: any) => normalizeReservationDates({
           ...item,
           user_full_name: item.profiles?.full_name ?? 'Famille',
           user_first_name: item.profiles?.first_name ?? undefined,
@@ -238,8 +239,9 @@ export default function BookPage() {
     .sort((first, second) => second - first);
 
   function startEditing(reservation: Reservation) {
+    const dates = normalizeReservationDates(reservation);
     setEditingId(reservation.id);
-    setEditForm({ start_date: reservation.start_date, end_date: reservation.end_date, guests: reservation.guests, comment: reservation.comment ?? '' });
+    setEditForm({ start_date: dates.start_date, end_date: dates.end_date, guests: reservation.guests, comment: reservation.comment ?? '' });
     setError(null);
   }
 
