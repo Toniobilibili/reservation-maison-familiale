@@ -509,12 +509,12 @@ export default function CalendarPage() {
                         ? (
                           <form onSubmit={saveReservation} className="grid w-full gap-3 sm:grid-cols-2">
                             <label className="text-xs font-semibold text-slate-600">
-                              Arrivée
-                              <input type="date" value={editReservationForm.start_date} onChange={(event) => setEditReservationForm({ ...editReservationForm, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900" required />
-                            </label>
-                            <label className="text-xs font-semibold text-slate-600">
                               Départ
                               <input type="date" value={editReservationForm.end_date} onChange={(event) => setEditReservationForm({ ...editReservationForm, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900" required />
+                            </label>
+                            <label className="text-xs font-semibold text-slate-600">
+                              Arrivée
+                              <input type="date" value={editReservationForm.start_date} onChange={(event) => setEditReservationForm({ ...editReservationForm, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900" required />
                             </label>
                             <label className="text-xs font-semibold text-slate-600">
                               Nombre de personnes
