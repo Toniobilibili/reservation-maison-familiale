@@ -1,0 +1,80 @@
+name: Vérification du site
+
+on:
+  schedule:
+    # GitHub cron is weekly; the date gate below keeps an exact 14-day interval across year boundaries.
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  site-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vérifier la cadence bimensuelle
+        id: cadence
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          anchor_epoch="$(date -u -d '2026-12-21' +%s)"
+          today_epoch="$(date -u -d "$(date -u +%F)" +%s)"
+          days_elapsed=$(((today_epoch - anchor_epoch) / 86400))
+          if (( days_elapsed >= 0 && days_elapsed % 14 == 0 )); then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Vérification prévue aujourd’hui, ${days_elapsed} jours après le démarrage."
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Aucune vérification prévue aujourd’hui; reprise au prochain intervalle de 14 jours."
+          fi
+
+      - name: Récupérer le dépôt
+        if: steps.cadence.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        if: steps.cadence.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dépendances
+        if: steps.cadence.outputs.run == 'true'
+        run: npm ci
+
+      - name: Vérifier le lint
+        if: steps.cadence.outputs.run == 'true'
+        run: npm run lint
+
+      - name: Vérifier les tests du projet
+        if: steps.cadence.outputs.run == 'true'
+        run: npm test
+
+      - name: Vérifier les pages publiques en production
+        if: steps.cadence.outputs.run == 'true'
+        shell: bash
+        env:
+          SITE_BASE_URL: https://reservation-maison-familiale.vercel.app
+        run: |
+          set -euo pipefail
+          for path in / /signin /signup /calendar /book /info /admin; do
+            status="$(curl --silent --show-error --location --output /dev/null --write-out '%{http_code}' --max-time 30 "${SITE_BASE_URL}${path}")"
+            if [[ "$status" != "200" ]]; then
+              echo "Échec : ${path} répond HTTP ${status}." >&2
+              exit 1
+            fi
+            echo "OK : ${path} répond HTTP ${status}."
+          done
+
+          api_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 30 "${SITE_BASE_URL}/api/family-periods")"
+          if [[ "$api_status" != "401" ]]; then
+            echo "Échec : l’API du planning sans session répond HTTP ${api_status}, au lieu de 401." >&2
+            exit 1
+          fi
+          echo "OK : l’API du planning exige une session (HTTP ${api_status})."
