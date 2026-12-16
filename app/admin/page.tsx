@@ -160,6 +160,7 @@ function parseScheduleOcrPeriods(text: string, year: number, families: string[])
 
 export default function AdminPage() {
   const { user } = useAuth();
+  const [activeAdminTab, setActiveAdminTab] = useState<'import' | 'periods' | 'reservations'>('import');
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -515,27 +516,41 @@ export default function AdminPage() {
     .filter(Number.isFinite)
     .sort((first, second) => second - first);
   const importYears = getPlanningYears();
+  const importedYears = [...new Set([
+    ...planningImports.map((planningImport) => planningImport.year),
+    ...periods.filter((period) => period.source === 'pdf').map((period) => period.year),
+  ])]
+    .sort((first, second) => second - first);
 
   return (
     <ProtectedPage adminOnly>
       <AppShell title="Espace admin">
         <div className="space-y-5 sm:space-y-6">
-          <nav aria-label="Raccourcis administrateur" className="flex gap-2 overflow-x-auto rounded-3xl border border-slate-200 bg-white p-2 shadow-soft">
-            <a href="#planning-import" className="flex min-h-11 shrink-0 items-center gap-2 rounded-2xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700">
-              <span aria-hidden="true">▣</span>
-              Importer un planning
-            </a>
-            <a href="#family-periods" className="flex min-h-11 shrink-0 items-center rounded-2xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
-              Périodes familiales
-            </a>
-            <a href="#all-reservations" className="flex min-h-11 shrink-0 items-center rounded-2xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
-              Toutes les réservations
-            </a>
+          <nav aria-label="Onglets administrateur" role="tablist" className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-soft sm:gap-2 sm:rounded-3xl sm:p-2">
+            {([
+              { id: 'import', label: 'Importer un planning', count: planningImports.length },
+              { id: 'periods', label: 'Périodes familiales', count: periods.length },
+              { id: 'reservations', label: 'Toutes réservations', count: reservations.length },
+            ] as const).map((tab) => (
+              <button
+                key={tab.id}
+                id={`tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={activeAdminTab === tab.id}
+                aria-controls={`admin-panel-${tab.id}`}
+                onClick={() => setActiveAdminTab(tab.id)}
+                className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-center text-[11px] font-semibold leading-tight transition sm:min-h-12 sm:flex-row sm:gap-2 sm:rounded-2xl sm:px-4 sm:text-sm ${activeAdminTab === tab.id ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+              >
+                <span>{tab.label}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[10px] sm:text-xs ${activeAdminTab === tab.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>{tab.count}</span>
+              </button>
+            ))}
           </nav>
 
 
 
-          <section id="family-periods" className="scroll-mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
+          <section id="admin-panel-periods" role="tabpanel" aria-labelledby="tab-periods" hidden={activeAdminTab !== 'periods'} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">Périodes familiales</h2>
@@ -645,7 +660,7 @@ export default function AdminPage() {
               </div>
             )}
           </section>
-          <section id="planning-import" className="scroll-mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
+          <section id="admin-panel-import" role="tabpanel" aria-labelledby="tab-import" hidden={activeAdminTab !== 'import'} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <h2 className="text-lg font-semibold text-slate-900">Importer un planning</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">Importez une image JPEG ou un PDF du programme familial. Le texte est reconnu localement, puis les périodes datées restent modifiables avant leur synchronisation.</p>
             <div className="mt-4 grid gap-4 sm:grid-cols-[1fr_2fr]">
@@ -660,18 +675,41 @@ export default function AdminPage() {
             <button type="button" onClick={savePlanningImport} disabled={!planningImage || ocrLoading || planningSaveLoading} className="mt-4 min-h-11 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{planningSaveLoading ? 'Enregistrement en cours…' : 'Enregistrer le planning détecté'}</button>
             {planningSaveError ? <p role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{planningSaveError}</p> : null}
             {planningSaveMessage ? <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{planningSaveMessage}</p> : null}
-            {planningImports.length > 0 ? <div className="mt-5 space-y-2"><h3 className="text-sm font-semibold text-slate-900">Historique des imports</h3>{planningImports.map((planningImport) => <div key={planningImport.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600"><span>{planningImport.year} · {planningImport.file_name}</span><span className="font-semibold">{planningImport.status === 'validated' ? 'Validé' : 'Brouillon'}</span></div>)}</div> : null}
+            <div className="mt-5 space-y-2">
+              <h3 className="text-sm font-semibold text-slate-900">Plannings incorporés par année</h3>
+              {importedYears.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-3 text-sm text-slate-600">Aucun planning importé pour le moment.</p> : importedYears.map((year) => {
+                const yearImports = planningImports.filter((planningImport) => planningImport.year === year);
+                const yearPeriods = periods.filter((period) => period.source === 'pdf' && period.year === year);
+                return (
+                  <details key={year} className="overflow-hidden rounded-xl border border-brand-200 bg-white">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-brand-50 px-4 py-3">
+                      <span className="font-bold text-slate-900">{year}</span>
+                      <span className="text-xs font-medium text-slate-600">{yearImports.length} fichier{yearImports.length > 1 ? 's' : ''} · {yearPeriods.length} période{yearPeriods.length > 1 ? 's' : ''}</span>
+                    </summary>
+                    <div className="space-y-2 border-t border-slate-200 bg-slate-50 p-3">
+                      {yearImports.map((planningImport) => (
+                        <div key={planningImport.id} className="flex flex-col gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between">
+                          <span className="break-all">{planningImport.file_name}</span>
+                          <span className="shrink-0 text-xs font-semibold text-slate-500">{planningImport.status === 'validated' ? 'Incorporé' : 'Brouillon'} · {planningImport.extracted_periods?.length ?? 0} éléments détectés</span>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
           </section>
 
-          <section id="all-reservations" className="scroll-mt-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
+          <section id="admin-panel-reservations" role="tabpanel" aria-labelledby="tab-reservations" hidden={activeAdminTab !== 'reservations'} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-5">
             <h2 className="text-lg font-semibold text-slate-900">Demandes de réservation</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">Ouvrez une année, un mois puis une semaine pour consulter, modifier ou supprimer les demandes regroupées par nom.</p>
             {reservationError ? <p role="alert" className="mt-3 text-sm text-rose-600">{reservationError}</p> : null}
             {reservationMessage ? <p role="status" className="mt-3 text-sm text-emerald-700">{reservationMessage}</p> : null}
+            {!loading && reservations.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">Aucune réservation enregistrée par les membres.</p> : null}
           </section>
 
           {loading ? null : reservations.length === 0 ? null : (
-            <div className="space-y-3">
+            <div hidden={activeAdminTab !== 'reservations'} className="space-y-3">
               {reservationYears.map((year) => {
                 const yearReservations = reservations.filter((reservation) => Number(reservation.start_date.slice(0, 4)) === year);
                 const months = [...new Set(yearReservations.map((reservation) => reservation.start_date.slice(5, 7)))].sort((first, second) => second.localeCompare(first));
