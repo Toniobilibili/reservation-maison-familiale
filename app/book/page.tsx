@@ -263,7 +263,7 @@ export default function BookPage() {
     if (!editingId || !user) return;
     setError(null);
     if (new Date(editForm.end_date) <= new Date(editForm.start_date)) {
-      setError("La date de départ doit être après la date d'arrivée.");
+      setError("La date d'arrivée doit être après la date de départ.");
       return;
     }
     setLoading(true);
@@ -292,7 +292,7 @@ export default function BookPage() {
     }
 
     if (new Date(endDate) <= new Date(startDate)) {
-      setError("La date de départ doit être après la date d'arrivée.");
+      setError("La date d'arrivée doit être après la date de départ.");
       return;
     }
 
@@ -350,8 +350,8 @@ export default function BookPage() {
       <AppShell title="Faire une demande">
         <form onSubmit={handleSubmit} className="space-y-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-soft sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
-            <DateField label="Date de départ" value={endDate} onChange={setEndDate} reservationsByDate={reservationsByDate} />
-            <DateField label="Date d'arrivée" value={startDate} onChange={setStartDate} reservationsByDate={reservationsByDate} />
+            <DateField label="Date de départ" value={startDate} onChange={setStartDate} reservationsByDate={reservationsByDate} />
+            <DateField label="Date d'arrivée" value={endDate} onChange={setEndDate} reservationsByDate={reservationsByDate} />
           </div>
           <label className="block text-sm font-medium text-slate-700">
             Nombre de personnes
@@ -405,7 +405,7 @@ export default function BookPage() {
                         const canManage = reservation.user_id === user?.id;
                         const actions = canManage
                           ? editingId === reservation.id
-                            ? <form onSubmit={updateReservation} className="grid w-full gap-2 sm:grid-cols-4"><label className="text-xs font-semibold text-slate-600">Départ<input type="date" value={editForm.end_date} onChange={(event) => setEditForm({ ...editForm, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required /></label><label className="text-xs font-semibold text-slate-600">Arrivée<input type="date" value={editForm.start_date} onChange={(event) => setEditForm({ ...editForm, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required /></label><label className="text-xs font-semibold text-slate-600">Nombre de personnes<input type="number" min={1} max={99} value={editForm.guests} onChange={(event) => setEditForm({ ...editForm, guests: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required /></label><label className="text-xs font-semibold text-slate-600">Commentaire<input value={editForm.comment} onChange={(event) => setEditForm({ ...editForm, comment: event.target.value })} placeholder="Commentaire" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label><div className="flex gap-2 sm:col-span-4"><button type="submit" disabled={loading} className="rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white">Enregistrer</button><button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold">Annuler</button></div></form>
+                            ? <form onSubmit={updateReservation} className="grid w-full gap-2 sm:grid-cols-4"><label className="text-xs font-semibold text-slate-600">Départ<input type="date" value={editForm.start_date} onChange={(event) => setEditForm({ ...editForm, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required /></label><label className="text-xs font-semibold text-slate-600">Arrivée<input type="date" value={editForm.end_date} onChange={(event) => setEditForm({ ...editForm, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required /></label><label className="text-xs font-semibold text-slate-600">Nombre de personnes<input type="number" min={1} max={99} value={editForm.guests} onChange={(event) => setEditForm({ ...editForm, guests: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" required /></label><label className="text-xs font-semibold text-slate-600">Commentaire<input value={editForm.comment} onChange={(event) => setEditForm({ ...editForm, comment: event.target.value })} placeholder="Commentaire" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" /></label><div className="flex gap-2 sm:col-span-4"><button type="submit" disabled={loading} className="rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white">Enregistrer</button><button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold">Annuler</button></div></form>
                             : <><button type="button" onClick={() => startEditing(reservation)} className="rounded-xl border border-brand-200 px-3 py-2 text-sm font-semibold text-brand-700">Modifier</button><button type="button" onClick={() => deleteReservation(reservation.id)} disabled={deletingId === reservation.id} className="rounded-xl border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700">{deletingId === reservation.id ? 'Suppression...' : 'Supprimer'}</button></>
                           : <p className="text-xs text-slate-500">Réservation d’un autre membre</p>;
                         return <div key={reservation.id} className="rounded-2xl border border-slate-200 bg-white p-3"><ReservationCard reservation={reservation} actions={actions} /></div>;

@@ -487,7 +487,7 @@ export default function AdminPage() {
     setReservationError(null);
     setReservationMessage(null);
     if (reservationDraft.status !== 'rejected' && reservationDraft.end_date <= reservationDraft.start_date) {
-      setReservationError('La date de départ doit être postérieure à la date d’arrivée.');
+      setReservationError('La date d’arrivée doit être postérieure à la date de départ.');
       return;
     }
 
@@ -753,8 +753,8 @@ export default function AdminPage() {
                                       <div key={reservation.id}>
                                         {editingReservationId === reservation.id ? (
                                           <form onSubmit={saveReservationChanges} className="grid gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-3 sm:grid-cols-2">
-                                            <label className="text-xs font-semibold text-slate-700">Départ<input type="date" value={reservationDraft.end_date} onChange={(event) => setReservationDraft({ ...reservationDraft, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
-                                            <label className="text-xs font-semibold text-slate-700">Arrivée<input type="date" value={reservationDraft.start_date} onChange={(event) => setReservationDraft({ ...reservationDraft, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
+                                            <label className="text-xs font-semibold text-slate-700">Départ<input type="date" value={reservationDraft.start_date} onChange={(event) => setReservationDraft({ ...reservationDraft, start_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
+                                            <label className="text-xs font-semibold text-slate-700">Arrivée<input type="date" value={reservationDraft.end_date} onChange={(event) => setReservationDraft({ ...reservationDraft, end_date: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
                                             <label className="text-xs font-semibold text-slate-700">Nombre de personnes<input type="number" min={1} max={99} value={reservationDraft.guests} onChange={(event) => setReservationDraft({ ...reservationDraft, guests: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" required /></label>
                                             <label className="text-xs font-semibold text-slate-700">Statut<select value={reservationDraft.status} onChange={(event) => setReservationDraft({ ...reservationDraft, status: event.target.value as Reservation['status'] })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"><option value="pending">En attente</option><option value="approved">Validée</option><option value="rejected">Refusée</option></select></label>
                                             <label className="text-xs font-semibold text-slate-700 sm:col-span-2">Commentaire<textarea value={reservationDraft.comment} onChange={(event) => setReservationDraft({ ...reservationDraft, comment: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" rows={2} /></label>
