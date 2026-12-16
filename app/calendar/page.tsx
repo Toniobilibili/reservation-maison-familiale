@@ -320,31 +320,21 @@ export default function CalendarPage() {
     <ProtectedPage>
       <AppShell title="Calendrier">
         <div className="space-y-5 sm:space-y-6">
-          <div className="rounded-3xl border border-brand-100 bg-gradient-to-br from-white via-brand-50/70 to-emerald-50/70 px-4 py-3 shadow-sm">
-            <h2 className="text-center text-lg font-semibold capitalize text-slate-900 sm:text-xl">{monthLabel}</h2>
-            <div className="mt-3 flex justify-center">
-              <div className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-white p-1.5 shadow-sm">
-                <button type="button" onClick={goPreviousMonth} aria-label="Afficher le mois précédent" title="Mois précédent" className="grid h-11 w-11 place-items-center rounded-full bg-brand-600 text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" /></svg>
-                </button>
-                <span aria-hidden="true" className="px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Mois</span>
-                <button type="button" onClick={goNextMonth} aria-label="Afficher le mois suivant" title="Mois suivant" className="grid h-11 w-11 place-items-center rounded-full bg-brand-600 text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" /></svg>
-                </button>
-              </div>
+          <div className="rounded-2xl border border-brand-100 bg-gradient-to-r from-brand-50/70 via-white to-emerald-50/70 p-2 shadow-sm">
+            <div className="grid grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2">
+              <button type="button" onClick={goPreviousMonth} aria-label="Afficher le mois précédent" title="Mois précédent" className="grid h-11 w-11 place-items-center rounded-full bg-brand-600 text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" /></svg>
+              </button>
+              <h2 aria-live="polite" className="text-center text-base font-semibold capitalize text-slate-900 sm:text-lg">{monthLabel}</h2>
+              <button type="button" onClick={goNextMonth} aria-label="Afficher le mois suivant" title="Mois suivant" className="grid h-11 w-11 place-items-center rounded-full bg-brand-600 text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" /></svg>
+              </button>
             </div>
-            <p className="mt-2 text-center text-xs font-medium text-slate-600">Parcourir les mois du calendrier</p>
-          </div>
-          <div className="flex justify-center">
-            <span aria-label={`Année affichée : ${year}`} className="rounded-xl border border-slate-200 bg-white px-5 py-2 text-sm font-semibold text-slate-700 shadow-sm">
-              {year}
-            </span>
           </div>
           <section className="-mx-1 rounded-3xl border border-slate-200 bg-white p-1 shadow-soft sm:mx-0 sm:p-3">
             <div className="mb-4 flex flex-col gap-3">
               {familyPeriodsError ? <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{familyPeriodsError}</p> : null}
               {reservationLoadError ? <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">Impossible de charger les réservations : {reservationLoadError}</p> : null}
-              <h3 className="text-lg font-semibold capitalize text-slate-900 sm:text-xl">{monthLabel}</h3>
               <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
                 <h4 className="text-sm font-semibold text-slate-900">Légende du calendrier</h4>
                 <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm">
